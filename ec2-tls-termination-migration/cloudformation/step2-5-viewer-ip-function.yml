@@ -1,0 +1,80 @@
+# ステップ 2.5（ステップ 2 の後。オプション）: 利用者の IP のヘッダーを整える CloudFront Functions の関数。
+# 利用者が自分で付けてきた IP を名乗るヘッダーを消し、X-Forwarded-For を利用者の IP だけに作り直し、
+# ログ用のヘッダー X-Viewer-IP に利用者の IP を入れる。導入先の稼働サーバー（Apache 2.2、mod_remoteip なし）で、
+# httpd のアクセスログとアプリの remote_ip に利用者の IP を出すため（apache22-origin.md の案 1）。
+#
+# - このスタックは関数を作るだけ。ディストリビューションに付けるのは、ステップ 2 のスタックの更新
+#   （パラメータ ViewerRequestFunctionArn にこのスタックの出力 FunctionArn を渡す）。手順は step2-5-viewer-ip-function.md
+# - 置くリージョン: ステップ 2 と同じ（例 ap-northeast-1）。CloudFront Functions はリージョンを持たない（見込み。確かめていない）
+# - スタック名の例: <prefix>-step2-5-viewer-ip-function（例 myapp-production-step2-5-viewer-ip-function）
+# - 変更セットの作り方の例（端末では変更セットを作るところまで。中身の確認と実行は AWS のコンソールで行う。
+#   手順は definitions.md の「変更セットをコンソールで実行する」）:
+#     aws cloudformation deploy --region ap-northeast-1 --no-execute-changeset \
+#       --template-file cloudformation/step2-5-viewer-ip-function.yml \
+#       --stack-name <prefix>-step2-5-viewer-ip-function \
+#       --parameter-overrides FunctionName=<prefix>-viewer-ip-headers
+# - 関数が付いている間は、このスタックを消せない（先にステップ 2 のスタックから外す）
+# - CDK の定義はまだない（YAML だけ）
+#
+# Description（英語）は CloudFormation のスタックの説明として出る。日本語の説明はこのコメントだけに書く
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Step 2.5 of CloudFront -> EC2 (optional): CloudFront Function for viewer requests that removes client-supplied
+  IP headers, rebuilds X-Forwarded-For with the viewer IP only, and adds X-Viewer-IP for origin access logs.
+
+# ---- パラメータ（デプロイのときに --parameter-overrides で渡す値） ----
+Parameters:
+  # 関数の名前。アカウントの中で重ならない名前にする。作った後に変えると、関数が作り直される。
+  # 値: 英数字・ハイフン・下線で 1〜64 文字（例 myapp-production-viewer-ip-headers）
+  FunctionName:
+    Type: String
+    AllowedPattern: "^[a-zA-Z0-9_-]{1,64}$"
+    Description: Name of the CloudFront Function (1-64 characters of letters, digits, hyphens and underscores).
+
+# ---- リソース ----
+Resources:
+  # 利用者の要求の段階（viewer-request）で動く関数。
+  # - Runtime: cloudfront-js-2.0（const が使える版）
+  # - AutoPublish: true で、作ったときに LIVE（本番の段階）へ出す。ディストリビューションに付けられるのは LIVE の関数
+  # - コードの中身（上から順に）:
+  #   1. 利用者が自分で付けられる、IP を名乗るヘッダー（Client-IP、True-Client-IP、X-Cluster-Client-IP、Forwarded）を消す。
+  #      Client-IP は Rails の remote_ip も読むので、偽の値が入らないようにする
+  #   2. X-Forwarded-For を、利用者の IP（event.viewer.ip。CloudFront に接続してきた相手の IP）だけに作り直す。
+  #      この後 CloudFront が末尾に利用者の IP をもう一度足すかは確かめていない（足すと「IP, IP」になるが、末尾は同じ利用者の IP）
+  #   3. X-Viewer-IP に利用者の IP だけを入れる。httpd のアクセスログの 1 項目に使う。利用者が同じ名前で送ってきても上書きされる
+  # - X-Real-IP と X-Forwarded-Proto は関数で足せない（足すと 502）ので使わない
+  # - 関数のコードは AWS にそのまま送られるので、コードの中には説明を書かない（説明はこのコメントに書く）
+  ViewerIpFunction:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name:
+        Ref: FunctionName
+      AutoPublish: true
+      FunctionConfig:
+        Comment: Remove client-supplied IP headers and set X-Forwarded-For and X-Viewer-IP to the viewer IP.
+        Runtime: cloudfront-js-2.0
+      FunctionCode: |
+        function handler(event) {
+          const request = event.request;
+          const headers = request.headers;
+          const viewerIp = event.viewer.ip;
+
+          delete headers['client-ip'];
+          delete headers['true-client-ip'];
+          delete headers['x-cluster-client-ip'];
+          delete headers['forwarded'];
+
+          headers['x-forwarded-for'] = { value: viewerIp };
+          headers['x-viewer-ip'] = { value: viewerIp };
+
+          return request;
+        }
+
+# ---- 出力（次の作業に渡す値） ----
+Outputs:
+  # 関数の ARN（arn:aws:cloudfront::<アカウント>:function/<名前>）。
+  # ステップ 2 のスタックのパラメータ ViewerRequestFunctionArn に渡す
+  FunctionArn:
+    Description: Pass this to ViewerRequestFunctionArn of the step 2 stack.
+    Value:
+      Fn::GetAtt: [ViewerIpFunction, FunctionMetadata.FunctionARN]

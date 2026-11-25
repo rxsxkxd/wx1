@@ -1,0 +1,236 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1290 1180" width="1290" height="1180" role="img" aria-labelledby="title desc">
+  <title id="title">専用の中継用のインスタンスを置く 3 つのパターン（C3 ＋ A1・C4・C5）</title>
+  <desc id="desc">CloudFront、専用の中継用のインスタンス、稼働サーバー（Apache 2.2）の順に送る構成で、CloudFront から中継用のインスタンスへの証明書の持ち方ごとに、メインの経路、稼働サーバーの証明書の更新の経路、中継用のインスタンスの名前と証明書を示す。</desc>
+  <defs>
+    <marker id="arrow-https" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#1f7a4d"/>
+    </marker>
+    <marker id="arrow-http" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#b4531a"/>
+    </marker>
+    <marker id="arrow-cert" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#6b4fbb"/>
+    </marker>
+    <style>
+      text { font-family: "Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic", sans-serif; fill: #1f2933; }
+      .heading { font-size: 20px; font-weight: 700; }
+      .group { font-size: 15px; font-weight: 700; }
+      .summary { font-size: 12px; fill: #3e4c59; text-anchor: end; }
+      .name { font-size: 14px; font-weight: 700; text-anchor: middle; }
+      .sub { font-size: 11.5px; text-anchor: middle; fill: #3e4c59; }
+      .label { font-size: 11.5px; text-anchor: middle; }
+      .https { fill: #1f7a4d; font-weight: 700; }
+      .http { fill: #b4531a; font-weight: 700; }
+      .cert { fill: #6b4fbb; font-weight: 700; }
+      .warn { fill: #b42318; font-weight: 700; }
+      .legend { font-size: 12px; fill: #3e4c59; }
+      .note { font-size: 12.5px; fill: #1f2933; }
+      .panel { fill: #f7f9fb; stroke: #d9e2ec; }
+      .node { fill: #ffffff; stroke: #9aa5b1; stroke-width: 1.5; }
+      .term { fill: #fff3d6; stroke: #c98a0c; stroke-width: 2; }
+      .aux { fill: #f3efff; stroke: #6b4fbb; stroke-width: 1.2; stroke-dasharray: 4 3; }
+      .line-https { stroke: #1f7a4d; stroke-width: 2; fill: none; marker-end: url(#arrow-https); }
+      .line-http { stroke: #b4531a; stroke-width: 2; stroke-dasharray: 7 5; fill: none; marker-end: url(#arrow-http); }
+      .line-cert { stroke: #6b4fbb; stroke-width: 1.5; stroke-dasharray: 3 3; fill: none; marker-end: url(#arrow-cert); }
+    </style>
+  </defs>
+
+  <rect width="1290" height="1180" fill="#ffffff"/>
+  <text class="heading" x="20" y="34">専用の中継用のインスタンスを置く 3 つのパターン（CloudFront → 中継用のインスタンス → 稼働サーバー）</text>
+
+  <!-- 凡例 -->
+  <line class="line-https" x1="20" y1="60" x2="64" y2="60"/>
+  <text class="legend" x="72" y="64">HTTPS</text>
+  <line class="line-http" x1="130" y1="60" x2="174" y2="60"/>
+  <text class="legend" x="182" y="64">HTTP</text>
+  <line class="line-cert" x1="236" y1="60" x2="280" y2="60"/>
+  <text class="legend" x="288" y="64">中継用のインスタンスの証明書の更新・名前</text>
+  <rect class="term" x="610" y="51" width="22" height="16" rx="3"/>
+  <text class="legend" x="640" y="64">SSL/TLS を終端する所</text>
+  <text class="legend" x="800" y="64">稼働サーバーの更新の要求は、3 つとも CloudFront のビヘイビアで直接送る（R1）</text>
+
+  <!-- ===== C3 ===== -->
+  <g transform="translate(0 80)">
+    <rect class="panel" x="10" y="0" width="1270" height="300" rx="8"/>
+    <text class="group" x="20" y="26">C3 ＋ A1　中継用のインスタンスに app.example.com の ACM の証明書を置く（検討中）</text>
+    <text class="summary" x="1268" y="26" style="text-anchor:end">新しい名前: 要らない ・ ACM 年 $14 前後 ・ CloudFront → 中継: HTTPS</text>
+
+    <rect class="node" x="20" y="48" width="110" height="94" rx="6"/>
+    <text class="name" x="75" y="92">利用者</text>
+    <text class="sub" x="75" y="110">app.example.com</text>
+
+    <rect class="term" x="180" y="48" width="200" height="94" rx="6"/>
+    <text class="name" x="280" y="76">CloudFront ＋ WAF</text>
+    <text class="sub" x="280" y="96">ACM の証明書</text>
+    <text class="sub" x="280" y="112">app.example.com</text>
+    <text class="sub" x="280" y="128">オリジン 2 つ（中継・稼働）</text>
+
+    <rect class="term" x="600" y="48" width="240" height="94" rx="6"/>
+    <text class="name" x="720" y="72">中継用のインスタンス</text>
+    <text class="sub" x="720" y="92">パブリックサブネット・Elastic IP</text>
+    <text class="sub" x="720" y="110">証明書: ACM・app.example.com</text>
+    <text class="sub" x="720" y="126">（取り出して置く。導入先とは別の 1 枚）</text>
+
+    <rect class="term" x="1040" y="48" width="230" height="94" rx="6"/>
+    <text class="name" x="1155" y="72">稼働サーバー</text>
+    <text class="sub" x="1155" y="90">導入先・Apache 2.2（変えない）</text>
+    <text class="sub" x="1155" y="108">証明書: app.example.com</text>
+    <text class="sub" x="1155" y="124">Let's Encrypt・HTTP-01（今のまま）</text>
+
+    <line class="line-https" x1="130" y1="95" x2="178" y2="95"/>
+    <text class="label https" x="155" y="86">HTTPS</text>
+
+    <line class="line-https" x1="380" y1="95" x2="598" y2="95"/>
+    <text class="label https" x="490" y="70">HTTPS</text>
+    <text class="label" x="490" y="86">オリジン: 中継の パブリック DNS 名</text>
+    <text class="label" x="490" y="114">Host: app.example.com を転送</text>
+    <text class="label" x="490" y="130">→ 中継の証明書が Host に合う</text>
+
+    <line class="line-https" x1="840" y1="95" x2="1038" y2="95"/>
+    <text class="label https" x="940" y="70">HTTPS</text>
+    <text class="label" x="940" y="86">宛先: 稼働の プライベート IP</text>
+    <text class="label" x="940" y="114">SNI・Host: app.example.com</text>
+    <text class="label" x="940" y="130">DNS は引かない</text>
+
+    <rect class="aux" x="590" y="164" width="300" height="56" rx="6"/>
+    <text class="sub" x="740" y="186">ACM（東京）が DNS 検証で自動更新</text>
+    <text class="sub" x="740" y="206">→ EventBridge → SSM で取り出して置き直す</text>
+    <line class="line-cert" x1="740" y1="142" x2="740" y2="162"/>
+    <text class="label cert" x="572" y="186" style="text-anchor:end">検証用の CNAME はステップ 1 のもの</text>
+    <text class="label cert" x="572" y="204" style="text-anchor:end">中継の 80 番は開けない</text>
+
+    <rect class="node" x="20" y="238" width="180" height="50" rx="6"/>
+    <text class="name" x="110" y="260">Let's Encrypt</text>
+    <text class="sub" x="110" y="277">稼働サーバーの更新の検証</text>
+    <line class="line-http" x1="150" y1="238" x2="226" y2="145"/>
+    <polyline class="line-http" points="330,142 330,262 1155,262 1155,145"/>
+    <text class="label http" x="720" y="254">/.well-known/acme-challenge/* だけ → 稼働サーバーの パブリック DNS 名 の 80 番（CloudFront のビヘイビア）</text>
+  </g>
+
+  <!-- ===== C4 ===== -->
+  <g transform="translate(0 400)">
+    <rect class="panel" x="10" y="0" width="1270" height="300" rx="8"/>
+    <text class="group" x="20" y="26">C4　中継用のインスタンスに別の名前を付ける（例: relay.example.com）（検討中）</text>
+    <text class="summary" x="1268" y="26" style="text-anchor:end">新しい名前: relay.example.com ・ CloudFront → 中継: HTTPS</text>
+
+    <rect class="node" x="20" y="48" width="110" height="94" rx="6"/>
+    <text class="name" x="75" y="92">利用者</text>
+    <text class="sub" x="75" y="110">app.example.com</text>
+
+    <rect class="term" x="180" y="48" width="200" height="94" rx="6"/>
+    <text class="name" x="280" y="76">CloudFront ＋ WAF</text>
+    <text class="sub" x="280" y="96">ACM の証明書</text>
+    <text class="sub" x="280" y="112">app.example.com</text>
+    <text class="sub" x="280" y="128">オリジン 2 つ（中継・稼働）</text>
+
+    <rect class="term" x="600" y="48" width="240" height="94" rx="6"/>
+    <text class="name" x="720" y="72">中継用のインスタンス</text>
+    <text class="sub" x="720" y="92">パブリックサブネット・Elastic IP</text>
+    <text class="sub" x="720" y="110">証明書: relay.example.com</text>
+    <text class="sub" x="720" y="126">（中継用のインスタンスだけの名前）</text>
+
+    <rect class="term" x="1040" y="48" width="230" height="94" rx="6"/>
+    <text class="name" x="1155" y="72">稼働サーバー</text>
+    <text class="sub" x="1155" y="90">導入先・Apache 2.2（変えない）</text>
+    <text class="sub" x="1155" y="108">証明書: app.example.com</text>
+    <text class="sub" x="1155" y="124">Let's Encrypt・HTTP-01（今のまま）</text>
+
+    <line class="line-https" x1="130" y1="95" x2="178" y2="95"/>
+    <text class="label https" x="155" y="86">HTTPS</text>
+
+    <line class="line-https" x1="380" y1="95" x2="598" y2="95"/>
+    <text class="label https" x="490" y="70">HTTPS</text>
+    <text class="label" x="490" y="86">オリジン: relay.example.com</text>
+    <text class="label" x="490" y="114">Host は転送しない</text>
+    <text class="label" x="490" y="130">（AllViewerExceptHostHeader）</text>
+    <text class="label" x="490" y="146">→ 証明書がオリジンの名前に合う</text>
+
+    <line class="line-https" x1="840" y1="95" x2="1038" y2="95"/>
+    <text class="label https" x="940" y="70">HTTPS</text>
+    <text class="label" x="940" y="86">宛先: 稼働の プライベート IP</text>
+    <text class="label" x="940" y="114">SNI・Host: app.example.com</text>
+    <text class="label" x="940" y="130">DNS は引かない</text>
+
+    <rect class="aux" x="590" y="164" width="300" height="56" rx="6"/>
+    <text class="sub" x="740" y="186">Route 53: relay.example.com → 中継の EIP</text>
+    <text class="sub" x="740" y="206">更新: HTTP-01（中継の 80 番へ直接）</text>
+    <line class="line-cert" x1="740" y1="142" x2="740" y2="162"/>
+    <text class="label cert" x="572" y="186" style="text-anchor:end">CloudFront を通らず、ぶつからない</text>
+    <text class="label cert" x="572" y="204" style="text-anchor:end">80 番は全体に公開（acme だけ）</text>
+
+    <rect class="node" x="20" y="238" width="180" height="50" rx="6"/>
+    <text class="name" x="110" y="260">Let's Encrypt</text>
+    <text class="sub" x="110" y="277">稼働サーバーの更新の検証</text>
+    <line class="line-http" x1="150" y1="238" x2="226" y2="145"/>
+    <polyline class="line-http" points="330,142 330,262 1155,262 1155,145"/>
+    <text class="label http" x="720" y="254">/.well-known/acme-challenge/* だけ → 稼働サーバーの パブリック DNS 名 の 80 番（CloudFront のビヘイビア）</text>
+  </g>
+
+  <!-- ===== C5 ===== -->
+  <g transform="translate(0 720)">
+    <rect class="panel" x="10" y="0" width="1270" height="300" rx="8"/>
+    <text class="group" x="20" y="26">C5　中継用のインスタンスをプライベートサブネットに置き、VPC オリジンで HTTP</text>
+    <text class="summary" x="1268" y="26" style="text-anchor:end">新しい名前: 要らない ・ 中継の証明書: 要らない ・ CloudFront → 中継: HTTP（VPC の中）</text>
+
+    <rect class="node" x="20" y="48" width="110" height="94" rx="6"/>
+    <text class="name" x="75" y="92">利用者</text>
+    <text class="sub" x="75" y="110">app.example.com</text>
+
+    <rect class="term" x="180" y="48" width="200" height="94" rx="6"/>
+    <text class="name" x="280" y="76">CloudFront ＋ WAF</text>
+    <text class="sub" x="280" y="96">ACM の証明書</text>
+    <text class="sub" x="280" y="112">app.example.com</text>
+    <text class="sub" x="280" y="128">オリジン 2 つ（VPC・稼働）</text>
+
+    <rect class="node" x="600" y="48" width="240" height="94" rx="6"/>
+    <text class="name" x="720" y="72">中継用のインスタンス</text>
+    <text class="sub" x="720" y="92">プライベートサブネット・EIP なし</text>
+    <text class="sub" x="720" y="110">証明書: なし（HTTP で受ける）</text>
+    <text class="sub" x="720" y="126">稼働サーバーへは HTTPS で出す</text>
+
+    <rect class="term" x="1040" y="48" width="230" height="94" rx="6"/>
+    <text class="name" x="1155" y="72">稼働サーバー</text>
+    <text class="sub" x="1155" y="90">導入先・Apache 2.2（変えない）</text>
+    <text class="sub" x="1155" y="108">証明書: app.example.com</text>
+    <text class="sub" x="1155" y="124">パブリックサブネットのまま</text>
+
+    <line class="line-https" x1="130" y1="95" x2="178" y2="95"/>
+    <text class="label https" x="155" y="86">HTTPS</text>
+
+    <line class="line-http" x1="380" y1="95" x2="598" y2="95"/>
+    <text class="label http" x="490" y="70">HTTP（VPC の中）</text>
+    <text class="label" x="490" y="86">オリジン: VPC オリジン</text>
+    <text class="label" x="490" y="114">中継の プライベート IP の DNS 名</text>
+    <text class="label" x="490" y="130">インターネットを通らない</text>
+
+    <line class="line-https" x1="840" y1="95" x2="1038" y2="95"/>
+    <text class="label https" x="940" y="70">HTTPS</text>
+    <text class="label" x="940" y="86">宛先: 稼働の プライベート IP</text>
+    <text class="label" x="940" y="114">SNI・Host: app.example.com</text>
+    <text class="label" x="940" y="130">DNS は引かない</text>
+
+    <rect class="aux" x="590" y="164" width="300" height="56" rx="6"/>
+    <text class="sub" x="740" y="186">外への通信: NAT ゲートウェイなど</text>
+    <text class="sub" x="740" y="206">（OS の更新。証明書の更新は要らない）</text>
+    <line class="line-cert" x1="740" y1="142" x2="740" y2="162"/>
+    <text class="label cert" x="572" y="186" style="text-anchor:end">プライベートサブネットを作る</text>
+    <text class="label cert" x="572" y="204" style="text-anchor:end">AZ apne1-az3 以外</text>
+
+    <rect class="node" x="20" y="238" width="180" height="50" rx="6"/>
+    <text class="name" x="110" y="260">Let's Encrypt</text>
+    <text class="sub" x="110" y="277">稼働サーバーの更新の検証</text>
+    <line class="line-http" x1="150" y1="238" x2="226" y2="145"/>
+    <polyline class="line-http" points="330,142 330,262 1155,262 1155,145"/>
+    <text class="label http" x="720" y="254">/.well-known/acme-challenge/* だけ → 稼働サーバーの パブリック DNS 名 の 80 番（CloudFront のビヘイビア）</text>
+  </g>
+
+  <!-- ===== 共通 ===== -->
+  <g transform="translate(0 1040)">
+    <rect class="panel" x="10" y="0" width="1270" height="130" rx="8"/>
+    <text class="group" x="20" y="26">3 つに共通すること</text>
+    <text class="note" x="20" y="52">・app.example.com は CloudFront を指す（今の計画のまま）。稼働サーバーの証明書と HTTP-01 での更新は変えない。</text>
+    <text class="note" x="20" y="74">・中継用のインスタンスから稼働サーバーへは、app.example.com を DNS で引かずにプライベート IP へ接続する（引くと CloudFront に戻ってループする）。</text>
+    <text class="note" x="20" y="96">・稼働サーバーのセキュリティグループ: 443 番は中継用のインスタンスから、80 番は CloudFront のプレフィックスリストから（更新の要求だけが届く）。</text>
+    <text class="note" x="20" y="118">・中継用のインスタンスのセキュリティグループ: C3・C4 は CloudFront のプレフィックスリストから 443 番（C4 は加えて 80 番をインターネット全体に）、C5 は VPC オリジンから 80 番。</text>
+  </g>
+</svg>
