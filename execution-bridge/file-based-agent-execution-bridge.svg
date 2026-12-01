@@ -1,0 +1,140 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="910" viewBox="0 0 1440 910" role="img" aria-labelledby="title desc">
+  <title id="title">ファイルベースの AI Agent 実行・観測基盤</title>
+  <desc id="desc">エージェントは共有ファイルのみを通じて実行要求を発行し、外部ランナーが隔離環境でテストや調査を行い結果を返す。待機できない場合は任意のオーケストレーターまたは人間が再開を制御する。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10Z" fill="#52647b"/></marker>
+    <marker id="teal-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10Z" fill="#087f80"/></marker>
+    <marker id="amber-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10Z" fill="#a66b23"/></marker>
+    <style>
+      text {font-family: 'Noto Sans CJK JP','Hiragino Sans','Yu Gothic',Meiryo,sans-serif; fill:#17263a;}
+      .eyebrow {font-size:12px;font-weight:700;letter-spacing:2px;fill:#65758a;}
+      .heading {font-size:23px;font-weight:700;}
+      .sub {font-size:14px;fill:#53657b;}
+      .body {font-size:16px;}
+      .small {font-size:13px;fill:#53657b;}
+      .mono {font-family:'Noto Sans Mono CJK JP',monospace;font-size:14px;font-weight:600;}
+      .label {font-size:13px;font-weight:600;}
+      .path {fill:none;stroke:#52647b;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;marker-end:url(#arrow);}
+      .request {fill:none;stroke:#087f80;stroke-width:2.4;stroke-linejoin:round;stroke-linecap:round;marker-end:url(#teal-arrow);}
+      .optional {fill:none;stroke:#a66b23;stroke-width:2;stroke-dasharray:7 5;stroke-linejoin:round;marker-end:url(#amber-arrow);}
+      .panel {fill:#fff;stroke:#c9d4e0;stroke-width:1.4;}
+    </style>
+  </defs>
+  <rect width="1440" height="910" fill="#f5f7fa"/>
+  <text x="40" y="37" class="eyebrow">SYSTEM ARCHITECTURE  /  CONCEPTUAL OVERVIEW</text>
+  <text x="40" y="79" font-size="31" font-weight="700">ファイルベースの AI Agent 実行・観測基盤</text>
+  <text x="40" y="108" class="sub">File-based Agent Execution &amp; Observation Bridge  ·  実装技術・適用先に依存しない論理構成</text>
+  <line x1="40" y1="129" x2="1400" y2="129" stroke="#d4dde7"/>
+
+  <!-- zones -->
+  <rect x="40" y="152" width="655" height="524" rx="15" fill="#eef3f8" stroke="#d7e0e9"/>
+  <rect x="745" y="152" width="655" height="524" rx="15" fill="#edf3f4" stroke="#d7e3e4"/>
+  <text x="59" y="180" class="eyebrow">AGENT / FILE INTERFACE</text>
+  <text x="765" y="180" class="eyebrow">TRUSTED RUNNER / ISOLATED EXECUTION</text>
+  <path d="M720 152 V676" stroke="#a66b23" stroke-width="2" stroke-dasharray="6 6"/>
+  <rect x="648" y="188" width="144" height="26" rx="5" fill="#fff4e1" stroke="#e1c397"/>
+  <text x="720" y="206" font-size="12" font-weight="600" text-anchor="middle" fill="#875719">信頼・実行権限境界</text>
+
+  <!-- Agent -->
+  <rect x="60" y="236" width="244" height="300" rx="12" class="panel"/>
+  <rect x="60" y="236" width="244" height="7" rx="3" fill="#506a88"/>
+  <text x="78" y="269" class="eyebrow">01  /  REASONING</text>
+  <text x="78" y="304" class="heading">AI Agent</text>
+  <text x="78" y="330" class="sub">推論・編集・修正判断</text>
+  <line x1="78" y1="348" x2="286" y2="348" stroke="#e0e6ed"/>
+  <text x="78" y="378" class="body">コード・テストを編集</text>
+  <text x="78" y="407" class="body">仮説を生成・原因分析</text>
+  <text x="78" y="436" class="body">結果に基づき再修正</text>
+  <rect x="78" y="462" width="208" height="53" rx="6" fill="#eef3f8"/>
+  <text x="90" y="484" class="small">利用する操作</text>
+  <text x="90" y="504" class="label">ファイル読み取り・書き込み</text>
+
+  <!-- shared files -->
+  <rect x="386" y="222" width="289" height="328" rx="12" fill="#fff" stroke="#86b7b9" stroke-width="1.6"/>
+  <rect x="386" y="222" width="289" height="7" rx="3" fill="#087f80"/>
+  <text x="404" y="255" class="eyebrow">02  /  FILE PROTOCOL</text>
+  <text x="404" y="285" class="heading">Shared Filesystem</text>
+  <text x="404" y="309" class="sub">唯一の必須通信インターフェース</text>
+  <rect x="402" y="325" width="257" height="63" rx="7" fill="#e8f5f4" stroke="#b5d9d6"/>
+  <text x="414" y="347" class="mono" fill="#087f80">requests/{job_id}.json</text>
+  <text x="414" y="370" class="small">実行・調査要求  /  Agent → Runner</text>
+  <rect x="402" y="396" width="257" height="66" rx="7" fill="#eef3f8" stroke="#d0dce8"/>
+  <text x="414" y="419" class="mono">results/{job_id}/</text>
+  <text x="414" y="443" class="small">状態・確定結果・診断・ログ</text>
+  <rect x="402" y="470" width="257" height="63" rx="7" fill="#f5f7fa" stroke="#dce3eb"/>
+  <text x="414" y="491" class="mono">capabilities / context</text>
+  <text x="414" y="514" class="small">許可操作・再利用可能な調査情報</text>
+
+  <!-- runner -->
+  <rect x="765" y="222" width="289" height="328" rx="12" class="panel"/>
+  <rect x="765" y="222" width="289" height="7" rx="3" fill="#087f80"/>
+  <text x="783" y="255" class="eyebrow">03  /  CONTROL PLANE</text>
+  <text x="783" y="285" class="heading">External Runner</text>
+  <text x="783" y="309" class="sub">管理者が許可した実行経路</text>
+  <rect x="781" y="325" width="257" height="63" rx="7" fill="#e8f5f4" stroke="#b5d9d6"/>
+  <text x="793" y="348" font-size="16" font-weight="700">Request Validation</text>
+  <text x="793" y="370" class="small">要求検知・許可操作の検証</text>
+  <rect x="781" y="396" width="257" height="66" rx="7" fill="#f5f7fa" stroke="#dce3eb"/>
+  <text x="793" y="420" font-size="16" font-weight="700">Execution Control</text>
+  <text x="793" y="443" class="small">ジョブ管理・排他・タイムアウト</text>
+  <rect x="781" y="470" width="257" height="63" rx="7" fill="#eef3f8" stroke="#d0dce8"/>
+  <text x="793" y="492" font-size="16" font-weight="700">Result Normalization</text>
+  <text x="793" y="514" class="small">構造化・要約・結果の確定</text>
+
+  <!-- execution environment -->
+  <rect x="1136" y="236" width="244" height="300" rx="12" class="panel"/>
+  <rect x="1136" y="236" width="244" height="7" rx="3" fill="#506a88"/>
+  <text x="1154" y="269" class="eyebrow">04  /  EXECUTION</text>
+  <text x="1154" y="299" font-size="20" font-weight="700">Isolated Environment</text>
+  <text x="1154" y="323" class="sub">隔離された実行・観測環境</text>
+  <rect x="1152" y="343" width="212" height="74" rx="7" fill="#e8f5f4" stroke="#b5d9d6"/>
+  <text x="1164" y="366" font-size="16" font-weight="700">Verifier</text>
+  <text x="1164" y="388" class="small">テスト・ビルド・静的解析</text>
+  <text x="1164" y="405" class="small">例：Rails / Go</text>
+  <rect x="1152" y="425" width="212" height="87" rx="7" fill="#eef3f8" stroke="#d0dce8"/>
+  <text x="1164" y="449" font-size="16" font-weight="700">Context Provider</text>
+  <text x="1164" y="471" class="small">依存関係・環境情報・</text>
+  <text x="1164" y="490" class="small">ローカル仕様・診断情報</text>
+
+  <!-- main request/result arrows -->
+  <path d="M304 352 H385" class="request"/><text x="345" y="341" class="label" text-anchor="middle" fill="#087f80">要求</text>
+  <path d="M386 429 H305" class="path"/><text x="345" y="418" class="label" text-anchor="middle">結果</text>
+  <path d="M675 352 H764" class="request"/><text x="720" y="341" class="label" text-anchor="middle" fill="#087f80">取得</text>
+  <path d="M765 429 H676" class="path"/><text x="720" y="418" class="label" text-anchor="middle">確定</text>
+  <path d="M1054 352 H1135" class="request"/><text x="1095" y="341" class="label" text-anchor="middle" fill="#087f80">実行</text>
+  <path d="M1136 429 H1055" class="path"/><text x="1095" y="418" class="label" text-anchor="middle">観測</text>
+
+  <!-- optional lifecycle route -->
+  <path d="M530 550 V582 H429 V601" class="optional"/>
+  <path d="M186 602 V537" class="optional"/>
+  <text x="546" y="575" font-size="12" fill="#875719">完了検知</text>
+  <text x="199" y="573" font-size="12" fill="#875719">正規の再開経路</text>
+  <rect x="60" y="602" width="615" height="54" rx="8" fill="#fff8ed" stroke="#d8b786" stroke-dasharray="5 4"/>
+  <text x="76" y="624" font-size="15" font-weight="700" fill="#875719">05  /  Lifecycle Orchestrator（任意）</text>
+  <text x="76" y="644" class="small">待機できない場合：外部オーケストレーターまたは人間が再開を制御</text>
+  <rect x="765" y="581" width="615" height="75" rx="8" fill="#fff" stroke="#d7e3e4"/>
+  <text x="781" y="605" font-size="15" font-weight="700">実行環境の安全性・整合性</text>
+  <text x="781" y="627" class="small">許可済み操作 / 隔離 / 結果の改変防止 / コードの識別 / 異常時の停止</text>
+  <text x="781" y="646" class="small">ランナー本体・実行設定は Agent の編集領域から分離</text>
+
+  <!-- bottom: loops and assumptions -->
+  <text x="40" y="711" class="eyebrow">FEEDBACK LOOPS  /  成立条件</text>
+  <rect x="40" y="730" width="433" height="103" rx="9" class="panel"/>
+  <rect x="40" y="730" width="5" height="103" rx="2" fill="#506a88"/>
+  <text x="58" y="755" font-size="16" font-weight="700">Reasoning Loop</text>
+  <text x="58" y="780" font-size="15">分析 → 修正 → 検証要求</text>
+  <text x="58" y="806" class="small">Agent が仮説・仕様解釈・修正判断を担う。</text>
+  <rect x="487" y="730" width="433" height="103" rx="9" class="panel"/>
+  <rect x="487" y="730" width="5" height="103" rx="2" fill="#087f80"/>
+  <text x="505" y="755" font-size="16" font-weight="700">Execution Loop</text>
+  <text x="505" y="780" font-size="15">要求取得 → 実行 → 結果生成</text>
+  <text x="505" y="806" class="small">Runner が観測可能な検証結果を返す。</text>
+  <rect x="934" y="730" width="466" height="103" rx="9" class="panel"/>
+  <rect x="934" y="730" width="5" height="103" rx="2" fill="#a66b23"/>
+  <text x="952" y="755" font-size="16" font-weight="700">Lifecycle Loop</text>
+  <text x="952" y="780" font-size="15">完了検知 → 再開 → 継続・停止判断</text>
+  <text x="952" y="806" class="small">待機・再読込・再開手段がなければ半自動運用。</text>
+  <line x1="40" y1="851" x2="1400" y2="851" stroke="#d4dde7"/>
+  <text x="40" y="876" font-size="13" fill="#53657b">前提：双方向のファイル共有と更新後の読取が可能。Web Search / Fetch・ローカルHTTP・CLI・MCP・Docker直接操作には依存しない。</text>
+  <text x="1400" y="895" font-size="11" fill="#65758a" text-anchor="end">Conceptual design  /  v1.0</text>
+</svg>
