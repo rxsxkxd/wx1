@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="720" viewBox="0 0 1000 720" font-family="'Hiragino Sans','Noto Sans JP','Yu Gothic',sans-serif">
+  <title>移行の基準になるテストを固める工程の流れ</title>
+  <style>
+    .main { font-size: 14px; font-weight: 600; fill: #1a202c; }
+    .sub { font-size: 12px; fill: #4a5568; }
+    .frame-label { font-size: 13px; font-weight: 700; fill: #455a64; }
+    .edge { stroke: #4a5568; stroke-width: 1.6; fill: none; }
+    .dash { stroke: #4a5568; stroke-width: 1.4; fill: none; stroke-dasharray: 6 4; }
+    .elabel { font-size: 12px; fill: #4a5568; }
+    .judge { font-size: 12px; font-weight: 600; fill: #c0392b; }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4a5568"/>
+    </marker>
+  </defs>
+  <rect width="1000" height="720" fill="#ffffff"/>
+
+  <!-- 共通の準備 -->
+  <text x="20" y="30" class="frame-label">共通の準備（旧システム）</text>
+  <rect x="20" y="42" width="220" height="76" rx="8" fill="#eceff1" stroke="#455a64"/>
+  <text x="34" y="66" class="main">工程 0 環境と基準の固定</text>
+  <text x="34" y="88" class="sub">基準のコミット、専用の DB、</text>
+  <text x="34" y="106" class="sub">旧アプリのイメージの固定</text>
+
+  <rect x="265" y="42" width="220" height="76" rx="8" fill="#eceff1" stroke="#455a64"/>
+  <text x="279" y="66" class="main">工程 1 カバレッジの基準値</text>
+  <text x="279" y="88" class="sub">既存のテストのまま、</text>
+  <text x="279" y="106" class="sub">全体とシステムテストを測る</text>
+
+  <rect x="510" y="42" width="220" height="76" rx="8" fill="#eceff1" stroke="#455a64"/>
+  <text x="524" y="66" class="main">工程 2 共通の本文に書き直す</text>
+  <text x="524" y="88" class="sub">土台と共通の部品を作り、</text>
+  <text x="524" y="106" class="sub">既存のテストを書き直す</text>
+
+  <rect x="755" y="42" width="225" height="76" rx="8" fill="#eceff1" stroke="#455a64"/>
+  <text x="769" y="66" class="main">工程 3 カバレッジを上げる</text>
+  <text x="769" y="88" class="sub">到達できる処理をすべて</text>
+  <text x="769" y="106" class="sub">システムテストで通す</text>
+
+  <path d="M240,80 L265,80" class="edge" marker-end="url(#arrow)"/>
+  <path d="M485,80 L510,80" class="edge" marker-end="url(#arrow)"/>
+  <path d="M730,80 L755,80" class="edge" marker-end="url(#arrow)"/>
+
+  <!-- 2 本に分かれる -->
+  <path d="M867,118 L867,140 L255,140 L255,194" class="edge" marker-end="url(#arrow)"/>
+  <path d="M745,140 L745,194" class="edge" marker-end="url(#arrow)"/>
+
+  <!-- サーバー側 -->
+  <rect x="20" y="160" width="470" height="320" rx="12" fill="#f3f7fc" stroke="#1e88e5" stroke-dasharray="8 5"/>
+  <text x="36" y="182" class="frame-label" fill="#1565c0">サーバー側（旧アプリのコンテナ・サーバー側テスト）</text>
+
+  <rect x="40" y="196" width="430" height="72" rx="8" fill="#ffffff" stroke="#1e88e5"/>
+  <text x="56" y="220" class="main">工程 5 値の仕様の一覧と境界のテスト</text>
+  <text x="56" y="242" class="sub">比較・検証・DB の制約・定数から境界を拾い、</text>
+  <text x="56" y="259" class="sub">直前・ちょうど・直後をテストで確かめる</text>
+
+  <rect x="40" y="300" width="430" height="120" rx="8" fill="#ffffff" stroke="#1e88e5"/>
+  <text x="56" y="324" class="main">工程 6 サーバー側テストで mutation を満たす</text>
+  <text x="56" y="346" class="sub">変異を流す → 生き残りを A・B・C・対象外に分類</text>
+  <text x="56" y="364" class="sub">→ A を補強 → 重点的に流し直す（A が 0 まで）</text>
+  <text x="56" y="390" class="judge">依頼者: C（正しい挙動）を決める</text>
+  <path d="M446,352 C470,352 470,380 446,380" class="edge" marker-end="url(#arrow)"/>
+
+  <path d="M255,268 L255,300" class="edge" marker-end="url(#arrow)"/>
+  <text x="40" y="446" class="sub">満たしたテストは、API 化した旧アプリか移植したサービスへ移り、</text>
+  <text x="40" y="464" class="sub">移植の検証の基準になる</text>
+
+  <!-- UI 側 -->
+  <rect x="510" y="160" width="470" height="320" rx="12" fill="#fdf7ec" stroke="#b7950b" stroke-dasharray="8 5"/>
+  <text x="526" y="182" class="frame-label" fill="#9a7d0a">UI 側（システムテスト・共通の本文）</text>
+
+  <rect x="530" y="196" width="430" height="74" rx="8" fill="#ffffff" stroke="#b7950b"/>
+  <text x="546" y="220" class="main">工程 4 画面の機能の一覧を作る</text>
+  <text x="546" y="242" class="sub">画面 × 状態 × ロール × 操作・遷移</text>
+  <text x="546" y="262" class="judge">依頼者: 範囲を確定する</text>
+
+  <rect x="530" y="290" width="430" height="66" rx="8" fill="#ffffff" stroke="#b7950b"/>
+  <text x="546" y="314" class="main">工程 7 結果の種類を画面に対応付ける</text>
+  <text x="546" y="336" class="sub">操作 × 結果の種類ごとに画面での扱いを確かめる</text>
+
+  <rect x="530" y="384" width="430" height="76" rx="8" fill="#ffffff" stroke="#b7950b"/>
+  <text x="546" y="408" class="main">工程 8 印を付けて新しい UI の仕様を導く</text>
+  <text x="546" y="430" class="sub">画面・機能・ケースの ID を付け、仕様を出力する</text>
+  <text x="546" y="448" class="judge">依頼者: 固定か不具合かを決める</text>
+
+  <path d="M745,270 L745,290" class="edge" marker-end="url(#arrow)"/>
+  <path d="M745,356 L745,384" class="edge" marker-end="url(#arrow)"/>
+
+  <!-- 合流 -->
+  <path d="M470,322 L530,322" class="edge" marker-end="url(#arrow)"/>
+  <text x="440" y="296" class="elabel">結果の種類</text>
+
+  <!-- 新しいシステム -->
+  <path d="M745,460 L745,490 L500,490 L500,520" class="edge" marker-end="url(#arrow)"/>
+  <rect x="230" y="520" width="540" height="84" rx="10" fill="#e8f5e9" stroke="#2e7d32"/>
+  <text x="250" y="546" class="main">工程 9 同じ本文を新しいシステムに流す</text>
+  <text x="250" y="568" class="sub">新しい UI のコンテナで同じ本文を流し、失敗を分類する</text>
+  <text x="250" y="585" class="sub">（機能の不足・作りの不一致・土台の違い・承認した差分）</text>
+  <text x="560" y="546" class="judge">依頼者: 差分を承認する</text>
+
+  <path d="M500,604 L500,634" class="edge" marker-end="url(#arrow)"/>
+  <rect x="360" y="634" width="280" height="56" rx="8" fill="#eceff1" stroke="#455a64"/>
+  <text x="378" y="658" class="main">工程 10 記録と引き継ぎ</text>
+  <text x="378" y="678" class="sub">測った版・引き継ぎ・未検証の一覧</text>
+
+  <!-- 任意 -->
+  <rect x="790" y="520" width="190" height="84" rx="8" fill="#ffffff" stroke="#90a4ae" stroke-dasharray="6 4"/>
+  <text x="804" y="544" class="main">任意の工程</text>
+  <text x="804" y="566" class="sub">システムテストでの</text>
+  <text x="804" y="584" class="sub">mutation（漏れ探し）</text>
+  <path d="M885,520 L885,470" class="dash" marker-end="url(#arrow)"/>
+
+  <!-- 凡例 -->
+  <text x="20" y="560" class="judge">赤字</text>
+  <text x="54" y="560" class="sub">= 依頼者が判断する</text>
+  <text x="20" y="582" class="sub">工程 4 と工程 5〜6 は</text>
+  <text x="20" y="598" class="sub">別の作業者で並行できる</text>
+</svg>
