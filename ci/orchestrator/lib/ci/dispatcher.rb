@@ -258,7 +258,8 @@ module CI
       result = Thread.handle_interrupt(Stop => :immediate) do
         copy = @snapshot.copy(@project_dir, @store.source_dir(id))
         source = copy.to_h.transform_keys(&:to_s)
-        @orchestrator.run("id" => id, "profile" => @store.request(id)["profile"],
+        request = @store.request(id)
+        @orchestrator.run("id" => id, "profile" => request["profile"], "paths" => request["scope"].fetch("paths", []),
                           "source_dir" => @store.source_dir(id), "artifacts_dir" => @store.artifacts_dir(id))
       end
       result.merge("source" => source)
@@ -274,7 +275,8 @@ module CI
 
     def verdict(id, status, outcome, kind, message)
       { "protocol_version" => 1, "id" => id, "status" => status, "outcome" => outcome, "exit_code" => nil,
-        "duration_sec" => nil, "diagnostics" => [{ "kind" => kind, "message" => message }] }
+        "duration_sec" => nil, "counts" => nil, "diagnostics" => [{ "kind" => kind, "message" => message }],
+        "diagnostics_truncated" => false }
     end
 
     # 確定して、公開する。
@@ -314,7 +316,9 @@ module CI
 
     def capabilities
       { "protocol_version" => 1, "actions" => ["test"],
-        "profiles" => @profiles.map { |name| { "name" => name, "scopes" => ["all"] } },
+        "profiles" => @profiles.map do |name, profile|
+          { "name" => name, "scopes" => profile.accepts_paths? ? %w[all files] : %w[all], "paths" => profile.test.paths }
+        end,
         "limits" => { "max_queue" => MAX_QUEUE, "max_request_bytes" => Request::MAX_BYTES } }
     end
 

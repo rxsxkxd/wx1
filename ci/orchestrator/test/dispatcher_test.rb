@@ -64,6 +64,28 @@ class DispatcherTest < Minitest::Test
     assert_equal before, read("results/job-001/result.json")
   end
 
+  def test_runs_only_the_requested_files
+    ran = []
+    ["run-tests", "spec/a_spec.rb", "spec/models/b_spec.rb"].then do |command|
+      @runtime.on_exec(command) do |call|
+        ran << call.command
+        call.files["/results/report.json"] = JSON.generate(
+          "summary" => { "example_count" => 2, "failure_count" => 1 },
+          "examples" => [{ "status" => "failed", "full_description" => "B fails", "file_path" => "./spec/models/b_spec.rb",
+                           "line_number" => 3, "exception" => { "class" => "E", "message" => "boom", "backtrace" => nil } }]
+        )
+        Reply.new(exit_code: 1)
+      end
+    end
+    put_request("job-001", { "scope" => { "type" => "files", "paths" => %w[spec/a_spec.rb spec/models/b_spec.rb] } })
+    tick
+    result = read("results/job-001/result.json")
+    assert_equal 1, ran.size
+    assert_equal ["failed", 2, 1, false], [result["outcome"], *result["counts"].values_at("examples", "failures"), result["diagnostics_truncated"]]
+    assert_equal [{ "kind" => "test_failure", "test" => "B fails", "file" => "spec/models/b_spec.rb", "line" => 3, "message" => "E: boom" }],
+                 result["diagnostics"]
+  end
+
   # ---- 検査
 
   def test_half_written_request_is_accepted_when_completed
@@ -99,7 +121,8 @@ class DispatcherTest < Minitest::Test
       { "scope" => all.merge("paths" => []) } => /no other fields/, { "scope" => { "type" => "x" } } => /scope type/,
       files.call => /paths must have/, files.call("../a_spec.rb") => /not allowed/, files.call("a/../../b") => /not allowed/,
       files.call("/etc/hosts") => /not allowed/, files.call("--require=x") => /not allowed/, files.call(1) => /must be a string/,
-      files.call("spec/a_spec.rb") => /not supported yet/
+      files.call("spec/a_spec.rb", "lib/a.rb") => /must match/, files.call("spec/a_spec.rb:3") => /must match/,
+      files.call("spec/a_spec.rb").merge("profile" => "all-only") => /does not accept/
     }.each_with_index do |(overrides, message), index|
       put_request("bad-#{index}", overrides)
       assert_nil tick
@@ -309,7 +332,8 @@ class DispatcherTest < Minitest::Test
     assert_cleaned
     assert_equal ["job-002"], @store.queue
     refute File.exist?("#{@bridge}/health.json")
-    assert_equal ["with-db"], read("capabilities.json")["profiles"].map { |p| p["name"] }
+    assert_equal({ "with-db" => %w[all files], "all-only" => %w[all] },
+                 read("capabilities.json")["profiles"].to_h { |p| p.values_at("name", "scopes") })
   end
 
   def test_second_stop_does_not_break_the_cleanup
@@ -354,10 +378,14 @@ class DispatcherTest < Minitest::Test
 
   # 内部フォルダと共有フォルダだけを引き継いだ、新しい Dispatcher にする。
   def restart(clock: @clock)
+    profile = CI::Profile.load("#{FIXTURES}/profiles", "with-db")
+    data = YAML.safe_load_file("#{FIXTURES}/profiles/with-db.yml")
+    data["test"].delete("paths")
+    all_only = CI::Profile.new(data.merge("name" => "all-only"))
     @store = CI::JobStore.new(@internal)
     @publisher = CI::Publisher.new(@bridge)
     @dispatcher = CI::Dispatcher.new(orchestrator:, store: @store, publisher: @publisher, project_dir: @project,
-                                     profiles: ["with-db"], clock:, logger: Logger.new(@log))
+                                     profiles: { "with-db" => profile, "all-only" => all_only }, clock:, logger: Logger.new(@log))
   end
 
   def tick

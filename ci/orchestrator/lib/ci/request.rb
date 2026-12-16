@@ -41,6 +41,7 @@ module CI
       raise Invalid, e.message
     end
 
+    # profiles: 名前 => Profile
     def initialize(id, data, profiles:)
       @id = id
       @data = data
@@ -49,8 +50,8 @@ module CI
       check(data["protocol_version"] == 1, "protocol_version must be 1")
       check(data["id"] == id, "id must match the file name")
       check(data["action"] == "test", "action must be \"test\"")
-      check(profiles.include?(data["profile"]), "profile must be one of: #{profiles.join(", ")}")
-      check_scope(data["scope"])
+      check(profiles.key?(data["profile"]), "profile must be one of: #{profiles.keys.join(", ")}")
+      check_scope(data["scope"], profiles[data["profile"]])
     end
 
     private
@@ -59,24 +60,24 @@ module CI
       raise Invalid.new(message, @data) unless condition
     end
 
-    def check_scope(scope)
+    def check_scope(scope, profile)
       check(scope.is_a?(Hash), "scope must be an object")
       case scope["type"]
       when "all" then check(scope.keys == ["type"], "scope \"all\" takes no other fields")
       when "files"
         check(scope.keys.sort == %w[paths type], "scope \"files\" takes only paths")
-        check_paths(scope["paths"])
-        # 実行できるのは段階 5c から。無視してすべてを動かすと、範囲を取り違えた結果になる。
-        check(false, "scope \"files\" is not supported yet")
+        check(profile.accepts_paths?, "profile #{profile.name} does not accept scope \"files\"")
+        check_paths(scope["paths"], profile)
       else check(false, "scope type must be \"all\" or \"files\"")
       end
     end
 
-    def check_paths(paths)
+    def check_paths(paths, profile)
       check(paths.is_a?(Array) && paths.size.between?(1, MAX_PATHS), "paths must have 1 to #{MAX_PATHS} items")
       paths.each do |path|
         check(path.is_a?(String) && !path.empty? && !path.include?("\0"), "path must be a string")
         check(!path.start_with?("/", "-") && !path.split("/").include?(".."), "path is not allowed: #{path}")
+        check(profile.accepts_path?(path), "path must match #{profile.test.paths.join(" or ")}: #{path}")
       end
     end
   end

@@ -24,7 +24,7 @@ module CI
     # 製品が使えなければ Runtime::Error。
     def check = @runtime.check
 
-    # job: "id" / "profile" / "source_dir" / "artifacts_dir"
+    # job: "id" / "profile" / "source_dir" / "artifacts_dir" / "paths"（省くと、すべてのテスト）
     def run(job)
       id, profile_name, source_dir, artifacts_dir = job.fetch_values("id", "profile", "source_dir", "artifacts_dir")
       raise ArgumentError, "invalid job id: #{id.inspect}" unless JOB_ID.match?(id)
@@ -44,7 +44,7 @@ module CI
       outcome = nil
       cleanup_diagnostics = []
       begin
-        outcome = attempt(id, profile_name, source_dir, artifacts_dir)
+        outcome = attempt(id, profile_name, job.fetch("paths", []), source_dir, artifacts_dir)
       ensure
         cleanup_diagnostics = clean(id) # 割り込み（Interrupt など）で抜けるときも消す
       end
@@ -67,13 +67,14 @@ module CI
     private
 
     # 結果と終了コードを返す。想定した失敗も、想定外の例外も、error の結果にする。
-    def attempt(id, profile_name, source_dir, artifacts_dir)
+    def attempt(id, profile_name, paths, source_dir, artifacts_dir)
       profile = Profile.load(@profiles_dir, profile_name)
+      command = profile.test_command(paths)
       FileUtils.mkdir_p(artifacts_dir)
       network = @runtime.create_network(id)
       addresses = profile.services.to_h { |service| [service.name, start_service(id, network, service)] }
       test = start_test(id, network, profile.test, source_dir)
-      exec_result = run_test(test, profile, addresses, artifacts_dir)
+      exec_result = run_test(test, command, profile, addresses, artifacts_dir)
       copy_diagnostics = collect(test, artifacts_dir)
       verdict = Collector.judge(exec_result, File.join(artifacts_dir, profile.test.report))
       [verdict.with(diagnostics: verdict.diagnostics + copy_diagnostics), exec_result.exit_code]
@@ -83,12 +84,14 @@ module CI
 
     def completed(id, verdict, started:, exit_code: nil, extra: [])
       result(id, status: "completed", outcome: verdict.outcome, exit_code:,
-                 duration_sec: (@clock.now - started).round(1), diagnostics: verdict.diagnostics + extra)
+                 duration_sec: (@clock.now - started).round(1), diagnostics: verdict.diagnostics + extra, counts: verdict.counts)
     end
 
-    def result(id, status:, outcome:, exit_code:, duration_sec:, diagnostics:)
+    def result(id, status:, outcome:, exit_code:, duration_sec:, diagnostics:, counts: nil)
+      diagnostics, truncated = Collector.limit(diagnostics)
       { "protocol_version" => 1, "id" => id, "status" => status, "outcome" => outcome,
-        "exit_code" => exit_code, "duration_sec" => duration_sec, "diagnostics" => diagnostics }
+        "exit_code" => exit_code, "duration_sec" => duration_sec, "counts" => counts,
+        "diagnostics" => diagnostics, "diagnostics_truncated" => truncated }
     end
 
     def start_service(id, network, service)
@@ -122,10 +125,10 @@ module CI
       handle
     end
 
-    def run_test(handle, profile, addresses, artifacts_dir)
+    def run_test(handle, command, profile, addresses, artifacts_dir)
       File.open(File.join(artifacts_dir, "stdout.log"), "w") do |out|
         File.open(File.join(artifacts_dir, "stderr.log"), "w") do |err|
-          @runtime.exec(handle, profile.test.command, env: profile.test_env(addresses), workdir: SOURCE_DIR,
+          @runtime.exec(handle, command, env: profile.test_env(addresses), workdir: SOURCE_DIR,
                                                       timeout: profile.timeout_sec, stdout: out, stderr: err)
         end
       end

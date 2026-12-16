@@ -59,9 +59,11 @@ module CI
       names = Dir.glob("*.yml", base: @profiles_dir).map { |file| File.basename(file, ".yml") }.sort
       raise Invalid, "no profiles in #{@profiles_dir}" if names.empty?
 
-      names.each do |name|
+      names.to_h do |name|
         profile = Profile.load(@profiles_dir, name)
         raise Invalid, "#{name}.yml: name must be #{name}" unless profile.name == name
+
+        [name, profile]
       end
     rescue Profile::Invalid => e
       raise Invalid, e.message

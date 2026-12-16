@@ -34,7 +34,7 @@ Thread.new do
   dispatcher.stop
 end
 
-logger.info("watching #{config.project_dir} (profiles: #{config.profiles.join(", ")})")
+logger.info("watching #{config.project_dir} (profiles: #{config.profiles.keys.join(", ")})")
 dispatcher.run
 logger.info("stopped")
 lock.release

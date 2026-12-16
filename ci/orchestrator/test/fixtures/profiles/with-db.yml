@@ -3,6 +3,7 @@ timeout_sec: 600
 test:
   image: sample-test:local
   command: ["run-tests"]
+  paths: ["spec/**/*_spec.rb"]
   report: report.json
   cpus: 2
   memory_mb: 1024

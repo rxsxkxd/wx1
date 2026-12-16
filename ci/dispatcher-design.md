@@ -3,7 +3,7 @@
 作成: 2026-12-16。Agent が置いた要求ファイルを受け付け、[Orchestrator](./orchestrator-design.md) に 1 件ずつ実行させ、結果をファイルで返す部分の設計。
 
 - 位置付け: [orchestrator-design.md](./orchestrator-design.md) の段階 5。ファイルの形式と役割の分け方は [file-based-agent-execution-bridge.md](../execution-bridge/file-based-agent-execution-bridge.md)（以下「元の設計書」）に従い、決まっていなかった点をここで決める。元の設計書の Runner は、この文書の Dispatcher と Orchestrator を合わせたものにあたる。
-- 状態: 段階 5b まで実装済み。フェイクでだけ確かめた。使い方は「使い方」の節。
+- 状態: 段階 5c まで実装済み。フェイクでだけ確かめた。使い方は「使い方」の節。
 
 ## 用語
 
@@ -140,9 +140,9 @@ Orchestrator の結果に、次を足して確定する。
   "duration_sec": 12.4,
   "request": { "...": "受け付けた要求" },
   "source": { "fingerprint": "sha256:...", "consistency": "verified" },
-  "counts": { "examples": 42, "failures": 1 },
+  "counts": { "examples": 42, "failures": 1, "pending": 0 },
   "diagnostics": [
-    { "kind": "test_failure", "file": "spec/models/order_spec.rb", "line": 42, "message": "expected: 1000 ..." }
+    { "kind": "test_failure", "test": "Order total adds tax", "file": "spec/models/order_spec.rb", "line": 42, "message": "expected: 1000 ..." }
   ],
   "diagnostics_truncated": false,
   "artifacts": ["artifacts/stdout.log", "artifacts/stderr.log", "artifacts/rspec.json"]
@@ -150,7 +150,10 @@ Orchestrator の結果に、次を足して確定する。
 ```
 
 - `status` は `completed`・`rejected`・`interrupted`。`completed` 以外では `outcome` を `null` にする。
-- `diagnostics` は 20 件、1 件の `message` は 2,000 文字まで。超えたら `diagnostics_truncated` を `true` にする。
+- `diagnostics` に載せる失敗したテストは 20 件、1 件の `message` は 2,000 文字まで。超えたら `diagnostics_truncated` を `true` にする。失敗したテスト以外の診断は、件数を減らさない。
+- `line` は、そのテストのファイルの中で実際に失敗した行。分からなければ、テストの定義の行。
+- `counts` は、レポートが読めなければ `null`。
+- 構文エラーなどでテストを読み込めなかったときは、`outcome` を `error`、診断を `load_error` とし、RSpec の出した文を載せる。
 - `artifacts/` に写すのは通常のファイルだけで、リンクは写さない。1 ジョブの合計は 20 MB・200 件までで、小さいものから選ぶ。写さなかったものは、診断（`artifacts_omitted`）に書く。
 
 ### 書く順番
@@ -217,10 +220,10 @@ Orchestrator の結果に、次を足して確定する。
 
 **この設計だけでは防げないこと**: Agent が Dispatcher と同じ Mac の利用者で動き、書き込む場所を制限されていなければ、内部フォルダも書き換えられる。Agent の側のサンドボックスで、書き込める場所を対象プロジェクトの中に限る必要がある（設定は「最初の利用環境」）。
 
-## Orchestrator に必要な変更
+## Orchestrator に加えた変更
 
 1. **テストの範囲**: `job` に `paths` を足し、プロファイルの `test.command` の後ろに付ける。プロファイルには、受け付けるパスの形 `test.paths` を足す。
-2. **失敗の内容**: `Collector` で、RSpec の JSON から失敗したテストのファイル・行・メッセージを取り出す。今は件数しか見ていない。
+2. **失敗の内容**: `Collector` で、RSpec の JSON から失敗したテストのファイル・行・メッセージを取り出す。
 3. **割り込み**: 変更は要らない。`Interrupt` で抜けるときに後始末をする動きは、すでにある。
 
 ## テストで確かめること
@@ -271,7 +274,7 @@ excludes: []                      # 既定に足す除外。"/" で始めると�
 
 `ci/orchestrator/bin/ci-dispatcher` で起動し、Ctrl-C で止める。設定やプロファイルを変えたら、起動し直す。
 
-段階 5c までは、`scope` が `files` の要求は `rejected` にする。無視してすべてを動かすと、範囲を取り違えた結果になるため。
+ファイルを指定した要求（`scope` が `files`）を受け付けるには、プロファイルの `test` に `paths: ["spec/**/*_spec.rb"]` のように、指定してよいパスの形を書く。書いていなければ `rejected` にする。パスは `test.command` の末尾に付くので、`command` は、後ろにファイル名を並べられる形にする。
 
 ## 進める順番
 

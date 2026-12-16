@@ -9,13 +9,14 @@ require_relative "../lib/ci"
 
 RUNTIMES = CI::Config::RUNTIMES
 
-options = { id: "run-#{SecureRandom.hex(4)}" }
+options = { id: "run-#{SecureRandom.hex(4)}", paths: [] }
 parser = OptionParser.new do |o|
   o.on("--runtime NAME", RUNTIMES.keys) { |v| options[:runtime] = v }
   o.on("--profiles DIR") { |v| options[:profiles] = v }
   o.on("--profile NAME") { |v| options[:profile] = v }
   o.on("--source DIR") { |v| options[:source] = v }
   o.on("--out DIR", "空のフォルダか、まだないフォルダ") { |v| options[:out] = v }
+  o.on("--path PATH", "このファイルのテストだけを動かす（繰り返せる）") { |v| options[:paths] << v }
   o.on("--id ID") { |v| options[:id] = v }
 end
 parser.parse!
@@ -32,7 +33,8 @@ end
 
 orchestrator = CI::Orchestrator.new(runtime: RUNTIMES.fetch(options[:runtime]).new, profiles_dir: options[:profiles])
 result = orchestrator.run("id" => options[:id], "profile" => options[:profile],
-                          "source_dir" => options[:source], "artifacts_dir" => options[:out])
+                          "source_dir" => options[:source], "artifacts_dir" => options[:out],
+                          "paths" => options[:paths])
 lock.release
-puts JSON.pretty_generate(result)
+puts JSON.pretty_generate(CI::AtomicFile.scrub(result))
 exit({ "passed" => 0, "failed" => 1 }.fetch(result["outcome"], 2))

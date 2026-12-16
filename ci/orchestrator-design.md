@@ -145,6 +145,7 @@ timeout_sec: 600
 test:
   image: myapp-test:local
   command: ["bundle", "exec", "rspec", "--format", "json", "--out", "/results/rspec.json"]
+  paths: ["spec/**/*_spec.rb"]   # 指定してよいファイルの形。省くと、すべてのテストだけ
   report: rspec.json        # /results の中のレポート
   cpus: 2
   memory_mb: 2048
