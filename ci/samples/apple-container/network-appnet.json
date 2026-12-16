@@ -1,0 +1,9 @@
+{
+  "plugin": "container-network-vmnet",
+  "ipv4Subnet": "192.168.66.0/24",
+  "creationDate": 806121991.750856,
+  "labels": {},
+  "name": "appnet",
+  "mode": "nat",
+  "options": {}
+}

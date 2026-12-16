@@ -1,0 +1,10 @@
+{
+  "labels": {},
+  "name": "pgdata",
+  "sizeInBytes": 549755813888,
+  "options": {},
+  "format": "ext4",
+  "source": "<app-root>/volumes/pgdata/volume.img",
+  "driver": "local",
+  "creationDate": 806121992.154641
+}

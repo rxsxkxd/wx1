@@ -190,3 +190,14 @@ container system stop
 ```
 
 片付けの後も、ディスクの空きは試す前の量まで戻らなかった（9.9 GB → 5.6 GB）。Apple Container のデータの増加が約 230 MB で、残りの内訳は確かめていない。
+
+## サンプル
+
+| ファイル | 内容 |
+| --- | --- |
+| [samples/dagger/src/test.sh](./samples/dagger/src/test.sh) | 模擬テスト |
+| [samples/dagger/start-engine-apple.sh](./samples/dagger/start-engine-apple.sh) | Apple Container の上で Dagger Engine を起動するスクリプト |
+| [samples/apple-container/network-appnet.json](./samples/apple-container/network-appnet.json) | Apple Container が保存するネットワークの定義の例（この試行とは別に作ったもの） |
+| [samples/apple-container/volume-pgdata.json](./samples/apple-container/volume-pgdata.json) | Apple Container が保存するボリュームの定義の例（同上）。`<app-root>` は `~/Library/Application Support/com.apple.container` |
+
+JSON は形式の参考用の複製で、読み込ませて使うものではない。
