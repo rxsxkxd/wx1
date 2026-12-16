@@ -1,0 +1,20 @@
+name: pg-pass
+timeout_sec: 60
+test:
+  image: postgres:16-alpine
+  command: ["./run-tests.sh", "pass"]
+  report: report.json
+  cpus: 1
+  memory_mb: 512
+  env:
+    DATABASE_URL: "postgres://postgres:test@{{services.db.address}}:5432/app_test"
+services:
+  db:
+    image: postgres:16-alpine
+    cpus: 1
+    memory_mb: 512
+    env: { POSTGRES_PASSWORD: test, POSTGRES_DB: app_test }
+    ready:
+      # 初期化中の一時的なサーバーは 127.0.0.1 で待ち受けないので、-h を付けて区別する
+      command: ["pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      timeout_sec: 60

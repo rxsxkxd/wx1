@@ -171,6 +171,11 @@ class AppleCliTest < Minitest::Test
     reply(%w[network ls], "stdout" => "NETWORK     SUBNET\nappnet      192.168.66.0/24\nci-orch-j1  192.168.67.0/24\nci-orch-j2  192.168.68.0/24\n")
   end
 
+  def test_reason_on_stdout_is_reported
+    reply(%w[system status], "exit" => 1, "stdout" => "apiserver is not running\n")
+    assert_match(/apiserver is not running/, assert_raises(CI::Runtime::Unavailable) { @rt.check }.message)
+  end
+
   def test_address_drops_the_prefix_length
     reply(%w[inspect], "stdout" => '[{"status": {"networks": [{"ipv4Address": "192.168.66.4/24"}]}}]')
     assert_equal "192.168.66.4", @rt.address(@handle)

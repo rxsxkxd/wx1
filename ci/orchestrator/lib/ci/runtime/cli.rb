@@ -23,8 +23,9 @@ module CI
       end
 
       def check
-        code, _, err = call(*check_args)
-        raise Unavailable, "#{@binary.last} is not available: #{err.strip}" unless code.zero?
+        code, out, err = call(*check_args)
+        # Apple Container は、停止中の理由を stdout に出す。
+        raise Unavailable, "#{@binary.last} is not available: #{[err, out].map(&:strip).reject(&:empty?).first}" unless code.zero?
       end
 
       def image?(image)

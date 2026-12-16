@@ -3,7 +3,7 @@
 作成: 2026-12-16。自前の Orchestrator を Ruby で作り、Docker と Apple Container の両方でテストを動かすための設計。コンテナの操作を 1 つの IF にまとめ、フェイクを相手に開発を進める。
 
 - 位置付け: [local_ci_architecture_atlas.html](./local_ci_architecture_atlas.html) の図 12 の Orchestrator を自前で作る場合の設計。要求と結果のファイルの形式は [file-based-agent-execution-bridge.md](../execution-bridge/file-based-agent-execution-bridge.md) に従う。
-- 状態: **段階 3a まで実装済み**（`ci/orchestrator/`）。`DockerRuntime` と `AppleRuntime` は、偽のコマンドで引数の組み立てと出力の読み取りを確かめただけで、実物の Docker と Apple Container では動かしていない。製品の仕様は、手元の CLI のヘルプ（Docker 29.10.2、Apple Container 1.7.1）、[Dagger の試行](./dagger-trial.md)、別プロジェクト `example/apple_con` の記録（Apple Container 1.1.0 での実測）から取った。
+- 状態: **段階 4 まで完了**（`ci/orchestrator/`、2026-12-16）。Docker 29.10 と Apple Container 1.8.0 の実物で、契約テストと、PostgreSQL につなぐサンプルのジョブが通った。次は段階 5（Dispatcher）。
 
 ## 用語
 
@@ -68,7 +68,7 @@ Dagger は自分でコンテナを管理するので、コンテナ IF の下に
 | --- | --- | --- | --- |
 | 終了を待つ命令 | `docker wait` がある | 見当たらない | 使わない。`exec` の終了コードを使う（下の「実行の方式」） |
 | ヘルスチェック | `--health-cmd` がある | `run` のオプションにない | 使わない。Orchestrator が `exec` で確認のコマンドを繰り返す |
-| コンテナ名での接続 | ネットワーク内で名前を解決できる | 1.1.0 ではできなかった（1.7.1 は未確認） | 名前に頼らない。`address` が返す接続先を環境変数で渡す |
+| コンテナ名での接続 | ネットワーク内で名前を解決できる | できない（1.1.0 と 1.8.0 で確認） | 名前に頼らない。`address` が返す接続先を環境変数で渡す |
 | Mac のフォルダの共有 | Docker Desktop の共有の設定による | `~/Documents` などの配下では拒否された（1.1.0） | bind mount を使わない。`copy_in` / `copy_out` で受け渡す |
 | ラベルでの絞り込み | `docker ps --filter` | `list` に絞り込みがない | `list(job_id)` の中で、JSON の一覧から選ぶ |
 | 隔離の単位 | 1 つの Linux 仮想マシンを共有 | コンテナごとに仮想マシン | メモリと CPU を必ず指定する。既定値に頼らない |
@@ -265,26 +265,43 @@ Dispatcher（要求ファイルの監視と順番の管理）は、1 ジョブ�
 | 4 | 段階 3b で分かった差を、IF・フェイク・契約テストに戻す | 3 つの実装が同じ契約テストを通る |
 | 5 | Dispatcher をつなぐ | 要求ファイルから `result.json` まで通る |
 
-**段階 3b は保留中**（2026-12-16）。イメージをダウンロードできる環境になってから行う。取得するのは `postgres:16-alpine`（DB とテスト用を兼ねる。arm64 で約 117 MB を、Docker と Apple Container にそれぞれ）と、Apple Container の初期化用イメージ（約 66 MB）で、合計 約 300 MB。
-
 手元の Docker と Apple Container にはイメージが 1 つもないので、フェイクを先に進める（2026-12-16 に段階 2 と 3 を入れ替えた）。ただし IF が正しいかは、本物 2 つを通すまで分からない。Dispatcher を作る前に、必ず段階 3b を通す。
+
+## 実物で確かめた結果
+
+2026-12-16 に、`postgres:16-alpine` を DB とテスト用の両方に使って確かめた。実装も IF も、直さずに通った（直したのは、停止中のときのエラーの文だけ）。
+
+| 確かめたこと | Docker | Apple Container |
+| --- | --- | --- |
+| 契約テスト K1〜K11 | すべて通った | すべて通った |
+| 成功するジョブ | `passed`、2.4 秒 | `passed`、3.3 秒 |
+| 失敗するジョブ | `failed`、終了コード 1 | 同じ |
+| 終わらないジョブ（制限 5 秒） | `timeout`、後始末まで 7.4 秒 | `timeout`、後始末まで 11.4 秒 |
+| 停止中に実行 | `runtime_unavailable` | 同じ |
+| ジョブの後に残ったもの | なし | なし |
+
+段階 3b の前に挙げていた疑問への答え（Apple Container 1.8.0）:
+
+- `exec` は、中のコマンドの終了コードをそのまま返す。
+- `exec --interactive` は、バイナリの入出力と入力の終わりを正しく通す。tar の方式で、`~/Documents` 配下のファイルも扱えた。
+- コンテナ名の解決はできない（NXDOMAIN）。`address` の方式が要る。
+- ジョブごとにネットワークを作って消せる。別のジョブのネットワークには届かない。
+- `image inspect` は、イメージがないと終了コード 1 を返す。JSON の形は想定どおり。
+- `exec` を時間切れで止めると、中のプロセスも消えていた。Docker では確かめていない。どちらでも `cleanup` でコンテナごと消す。
+
+同じことをもう一度流すには、イメージを用意して `ci/orchestrator/examples/postgres/run.sh docker`（または `apple`）を実行する。
 
 ## 確かめていないこと
 
-段階 3b で確かめる。どれかが崩れると、「実行の方式」か IF を見直す。
-
-1. Apple Container の `exec` が、中のコマンドの終了コードをそのまま返すか。
-2. Apple Container の `exec --interactive` が、tar のようなバイナリの入出力を壊さずに通し、入力の終わりを伝えるか。
-3. Apple Container 1.7.1 で、コンテナ名の解決ができるようになっているか。できても `address` の方式は変えない。
-4. Apple Container で、ジョブごとにネットワークを作って消せるか。かかる時間と、数の上限。
-5. Apple Container で、手元にないイメージを指定したとき、取得せずに失敗させられるか。`run` に `--pull` に当たるオプションは見当たらないので、`image?` で先に調べる必要がありそう。
-6. Apple Container の JSON の形（`configuration.labels`、`status.networks`）が想定どおりか。止まった製品を `system status` の終了コードで見分けられるか。
-7. `exec` を時間切れで止めた後、中のプロセスがどうなるか（両製品）。
+1. 実際の Rails アプリと RSpec。サンプルは、RSpec と同じ形のレポートを書くシェルスクリプト。
+2. 実物での、Orchestrator が途中で落ちた後の `recover` と、ジョブの途中で製品が止まった場合。フェイクでだけ確かめた。
+3. 複数のジョブの同時実行と、ネットワークの数の上限。
+4. 大きなソースの受け渡しにかかる時間。今は `.git` なども含めてフォルダ全体を送る。
 
 ## 実装で決めたこと
 
 1. **テストの枠組み**: 次の 2 つを分ける。
    - **Orchestrator 自身のテスト**（`ci/orchestrator/test/`）は **minitest**。契約テストを module にして、3 つの実装のテストで共有する。`rake test` で流す。
    - **Orchestrator が動かす Rails アプリのテスト**は **RSpec**。プロファイルの `test.command` に書き、テストコンテナの中で動く。
-2. **最初に動かす対象**: 段階 3 では、PostgreSQL につなぐだけの小さなサンプルを使う。
+2. **最初に動かす対象**: PostgreSQL につなぐだけの小さなサンプル（`ci/orchestrator/examples/postgres/`）。
 3. **レポートの形式**: Rails アプリのテストが出す、RSpec の JSON だけに対応する。JUnit XML などは、必要になったら `collector.rb` に足す。

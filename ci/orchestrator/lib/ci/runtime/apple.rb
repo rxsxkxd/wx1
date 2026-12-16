@@ -6,7 +6,7 @@ require_relative "cli"
 module CI
   module Runtime
     # Apple Container（container コマンド）。
-    # JSON の形は 1.1.0 の記録と型の名前からの想定を含む。段階 3b で実物に合わせる。
+    # 1.8.0 の実物で確かめた（2026-12-16）。
     class Apple < Cli
       private
 
