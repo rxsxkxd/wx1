@@ -14,6 +14,7 @@ module CI
   #   copy_out(handle, from, to)   コンテナのフォルダの中身を、ホストのフォルダへ
   #   logs(handle)                 ログの文字列
   #   list(job_id = nil)           この Orchestrator が作った Handle の一覧
+  #   jobs                         コンテナかネットワークが残っているジョブの ID の一覧
   #   cleanup(job_id)              コンテナとネットワークを消す。消せなかったものの名前を返す
   #
   # 守ることは orchestrator-design.md、揃えるべき振る舞いは test/contract/runtime_contract.rb。

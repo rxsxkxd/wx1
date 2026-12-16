@@ -76,14 +76,26 @@ module RuntimeContract
     b = start_container
     2.times { assert_empty @rt.cleanup(a.job_id) }
     assert_empty @rt.list(a.job_id)
+    refute_includes @rt.jobs, a.job_id
     assert_equal [b.id], @rt.list(b.job_id).map(&:id)
+  end
+
+  # コンテナを作る前に落ちても、ネットワークだけが残ったことに気づける。
+  def test_k11_jobs_includes_network_only_job
+    job_id = new_job_id
+    @rt.create_network(job_id)
+    assert_empty @rt.list(job_id)
+    assert_includes @rt.jobs, job_id
+    @rt.cleanup(job_id)
+    refute_includes @rt.jobs, job_id
   end
 
   private
 
+  def new_job_id = "contract-#{Process.pid}-#{@job_ids.size}".tap { |id| @job_ids << id }
+
   def start_container(image: self.image)
-    job_id = "contract-#{Process.pid}-#{@job_ids.size}"
-    @job_ids << job_id
+    job_id = new_job_id
     network = @rt.create_network(job_id)
     @rt.start(CI::Runtime::ContainerSpec.new(job_id:, role: "test", image:, command: %w[sleep infinity],
                                              env: {}, network:, cpus: 1, memory_mb: 256))

@@ -1,20 +1,10 @@
 # frozen_string_literal: true
 
 require_relative "test_helper"
+require_relative "orchestrator_helper"
 
 class OrchestratorTest < Minitest::Test
-  Reply = CI::Runtime::Fake::Reply
-  READY = ["pg_isready", "-h", "127.0.0.1", "-U", "postgres"].freeze
-  FIXTURES = File.expand_path("fixtures", __dir__)
-
-  def setup
-    @clock = CI::FakeClock.new
-    @artifacts = Dir.mktmpdir
-    @runtime = CI::Runtime::Fake.new(images: ["sample-test:local", "postgres:16"], clock: @clock)
-    @runtime.on_exec(READY) { Reply.new }
-  end
-
-  def teardown = FileUtils.remove_entry(@artifacts)
+  include OrchestratorHelper
 
   def test_job_with_db_passes
     script_tests(examples: 3, failures: 0, exit_code: 0)
@@ -55,22 +45,26 @@ class OrchestratorTest < Minitest::Test
   def test_service_never_ready
     @runtime.on_exec(READY) { Reply.new(exit_code: 2) }
     assert_error "service_not_ready", run_job
+    assert_cleaned
     refute_includes @runtime.events, [:start, "test"]
   end
 
   def test_missing_image
     @runtime = CI::Runtime::Fake.new(images: ["sample-test:local"], clock: @clock)
     assert_error "image_missing", run_job
+    assert_cleaned
   end
 
   def test_missing_report_is_not_success
     @runtime.on_exec(["run-tests"]) { Reply.new }
     assert_error "report_missing", run_job
+    assert_cleaned
   end
 
   def test_zero_tests_is_not_success
     script_tests(examples: 0, failures: 0, exit_code: 0)
     assert_error "no_tests", run_job
+    assert_cleaned
   end
 
   def test_profile_name_cannot_escape_directory
@@ -85,37 +79,5 @@ class OrchestratorTest < Minitest::Test
                              ))
     assert_raises(ArgumentError) { run_job }
     assert_equal [running], @runtime.list("job-001")
-  end
-
-  private
-
-  def run_job(overrides = {})
-    CI::Orchestrator.new(runtime: @runtime, profiles_dir: "#{FIXTURES}/profiles", clock: @clock)
-                    .run({ "id" => "job-001", "profile" => "with-db", "source_dir" => "#{FIXTURES}/source",
-                           "artifacts_dir" => @artifacts }.merge(overrides))
-  end
-
-  # ソースが届き、DB の接続先に届くときだけテストが動く、という本物の条件をまねる。
-  def script_tests(examples:, failures:, exit_code:)
-    @runtime.on_exec(["run-tests"], role: "test") do |call|
-      db = URI(call.env.fetch("DATABASE_URL")).host
-      next Reply.new(exit_code: 99, stderr: "no source") unless call.files.key?("/src/app.txt")
-      next Reply.new(exit_code: 98, stderr: "no db") unless call.runtime.reachable?(call.spec, db)
-
-      call.files["/results/report.json"] =
-        JSON.generate("summary" => { "example_count" => examples, "failure_count" => failures })
-      Reply.new(exit_code:, stdout: "connected\n")
-    end
-  end
-
-  def assert_error(kind, result)
-    assert_equal ["completed", "error", kind],
-                 [result["status"], result["outcome"], result["diagnostics"].first["kind"]]
-    assert_cleaned
-  end
-
-  def assert_cleaned
-    assert_empty @runtime.list
-    assert_includes @runtime.events, [:cleanup, "job-001"]
   end
 end

@@ -3,7 +3,7 @@
 作成: 2026-12-16。自前の Orchestrator を Ruby で作り、Docker と Apple Container の両方でテストを動かすための設計。コンテナの操作を 1 つの IF にまとめ、フェイクを相手に開発を進める。
 
 - 位置付け: [local_ci_architecture_atlas.html](./local_ci_architecture_atlas.html) の図 12 の Orchestrator を自前で作る場合の設計。要求と結果のファイルの形式は [file-based-agent-execution-bridge.md](../execution-bridge/file-based-agent-execution-bridge.md) に従う。
-- 状態: **段階 1 まで実装済み**（`ci/orchestrator/`。フェイクだけで動く）。Docker と Apple Container では動かしていない。製品の仕様は、手元の CLI のヘルプ（Docker 29.10.2、Apple Container 1.7.1）、[Dagger の試行](./dagger-trial.md)、別プロジェクト `example/apple_con` の記録（Apple Container 1.1.0 での実測）から取った。
+- 状態: **段階 2 まで実装済み**（`ci/orchestrator/`。フェイクだけで動く）。Docker と Apple Container では動かしていない。製品の仕様は、手元の CLI のヘルプ（Docker 29.10.2、Apple Container 1.7.1）、[Dagger の試行](./dagger-trial.md)、別プロジェクト `example/apple_con` の記録（Apple Container 1.1.0 での実測）から取った。
 
 ## 用語
 
@@ -121,6 +121,7 @@ Orchestrator がしたいことで切る。`docker` のオプションをその�
 | `copy_in(handle, from, to)` / `copy_out(handle, from, to)` | ファイルの受け渡し | `CopyFailed` |
 | `logs(handle)` | サービスコンテナのログ（調査用） | — |
 | `list(job_id)` | そのジョブのコンテナ。引数なしなら、この Orchestrator が作ったものすべて | — |
+| `jobs` | コンテナかネットワークが残っているジョブの ID。コンテナを作る前に落ちたジョブも見つけるために要る | — |
 | `cleanup(job_id)` | コンテナとネットワークを消す。何度呼んでもよい | 残ったものを返す |
 
 ```ruby
@@ -176,7 +177,15 @@ services:
 | 制限時間を超えた | `completed` | `timeout` |
 | Orchestrator が途中で落ちた | `interrupted` | なし |
 
-どの場合も `cleanup` を必ず呼ぶ。`cleanup` が失敗しても、テストの結果は変えず、診断に残す。
+後始末と復旧の決まり:
+
+- 何かを作り始めた後は、どの終わり方でも `cleanup` を呼ぶ。割り込み（Ctrl-C など）で抜けるときも同じ。
+- `cleanup` が失敗しても、テストの結果は変えず、診断に残す。残ったものは次の `recover` で消す。
+- レポートの回収に失敗しても、終了コードと時間切れは失わない。
+- 作り始める前に製品が応答しなければ、`cleanup` を呼ばずに `error` で確定する。ID の重複を確かめられておらず、動いているジョブを消すおそれがあるため。
+- `Orchestrator#recover` は、残っているジョブをすべて片付けて `interrupted` の結果を返す。**ほかの Orchestrator が動いていない、起動のときだけ呼ぶ。** Dispatcher は二重に起動しないようにする。
+- `recover` が返すジョブには、結果が確定済みで後始末だけ失敗したものも含まれる。Dispatcher は、確定済みの結果を `interrupted` で上書きしない。
+- 成果物の保存先は、ジョブごとに空のフォルダにする。空でなければ受け付けない（古いレポートで判定しないため）。
 
 ## フェイク
 
@@ -209,6 +218,7 @@ services:
 | K8 | 手元にないイメージで `start` すると `ImageMissing` になり、取得を始めない |
 | K9 | `list` が、自分のラベルの付いたものだけを返す |
 | K10 | `cleanup` を 2 回呼んでもエラーにならず、ほかのコンテナに触れない |
+| K11 | `jobs` が、ネットワークだけが残ったジョブも返す |
 
 フェイクでは毎回流す。Docker と Apple Container では、環境変数で指定したときだけ流す。K7 は製品によって保証できない可能性があるので、結果を見て、契約に残すかを決める。
 
@@ -240,7 +250,7 @@ Dispatcher（要求ファイルの監視と順番の管理）は、1 ジョブ�
 | --- | --- | --- |
 | 1 | IF、フェイク、Orchestrator の骨組み | フェイクで「DB つきのジョブが成功する」が通る |
 | 2 | フェイクの失敗のシナリオを使い、異常時の処理を作り込む | 「フェイク」の表のシナリオがすべて通る |
-| 3 | `DockerRuntime` と `AppleRuntime` を最小で作る | 両方で、PostgreSQL につなぐ 1 ジョブと、K1〜K10 の結果が出る |
+| 3 | `DockerRuntime` と `AppleRuntime` を最小で作る | 両方で、PostgreSQL につなぐ 1 ジョブと、K1〜K11 の結果が出る |
 | 4 | 段階 3 で分かった差を、IF・フェイク・契約テストに戻す | 3 つの実装が同じ契約テストを通る |
 | 5 | Dispatcher をつなぐ | 要求ファイルから `result.json` まで通る |
 
