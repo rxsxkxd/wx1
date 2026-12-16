@@ -3,7 +3,7 @@
 作成: 2026-12-16。自前の Orchestrator を Ruby で作り、Docker と Apple Container の両方でテストを動かすための設計。コンテナの操作を 1 つの IF にまとめ、フェイクを相手に開発を進める。
 
 - 位置付け: [local_ci_architecture_atlas.html](./local_ci_architecture_atlas.html) の図 12 の Orchestrator を自前で作る場合の設計。要求と結果のファイルの形式は [file-based-agent-execution-bridge.md](../execution-bridge/file-based-agent-execution-bridge.md) に従う。
-- 状態: **段階 4 まで完了**（`ci/orchestrator/`、2026-12-16）。Docker 29.10 と Apple Container 1.8.0 の実物で、契約テストと、PostgreSQL につなぐサンプルのジョブが通った。次は段階 5（Dispatcher）。
+- 状態: **段階 4 まで完了**（`ci/orchestrator/`、2026-12-16）。Docker 29.10 と Apple Container 1.8.0 の実物で、契約テストと、PostgreSQL につなぐサンプルのジョブが通った。次は段階 5（Dispatcher。設計は [dispatcher-design.md](./dispatcher-design.md)）。
 
 ## 用語
 
