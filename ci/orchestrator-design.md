@@ -283,6 +283,8 @@ Dispatcher（要求ファイルの監視と順番の管理）は、1 ジョブ�
 
 ## 実装で決めたこと
 
-1. **テストの枠組み**: minitest。契約テストを module にして、3 つの実装のテストで共有する。`rake test` で流す。
+1. **テストの枠組み**: 次の 2 つを分ける。
+   - **Orchestrator 自身のテスト**（`ci/orchestrator/test/`）は **minitest**。契約テストを module にして、3 つの実装のテストで共有する。`rake test` で流す。
+   - **Orchestrator が動かす Rails アプリのテスト**は **RSpec**。プロファイルの `test.command` に書き、テストコンテナの中で動く。
 2. **最初に動かす対象**: 段階 3 では、PostgreSQL につなぐだけの小さなサンプルを使う。
-3. **レポートの形式**: 今は RSpec の JSON だけに対応する。JUnit XML などは、必要になったら `collector.rb` に足す。
+3. **レポートの形式**: Rails アプリのテストが出す、RSpec の JSON だけに対応する。JUnit XML などは、必要になったら `collector.rb` に足す。
