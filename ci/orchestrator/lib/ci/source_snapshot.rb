@@ -6,8 +6,11 @@ require "find"
 
 module CI
   # 対象プロジェクトの写しを作る。git は使わない（Agent が書き換えられる .git/config で、ホストのコマンドが動きうる）。
-  # 写している間の変更の検出は、段階 5b で足す。
   class SourceSnapshot
+    class Failed < StandardError; end
+
+    Copy = Data.define(:fingerprint, :consistency)
+
     # "/" を含むものは対象プロジェクトの直下から、含まないものはどの深さでも当てはめる。
     DEFAULT_EXCLUDES = %w[
       .git .agent-bridge node_modules .env* .DS_Store
@@ -18,33 +21,54 @@ module CI
       @excludes = excludes
     end
 
-    # 写しを作り、パス・実行権限・内容から計算したハッシュ値を返す。
+    # 写しを作る。写している間に元が変わったら 1 回だけやり直し、それでも変われば changed とする。
     def copy(from, to)
-      FileUtils.mkdir_p(to)
-      digest = Digest::SHA256.new
-      each_entry(from) do |relative, stat|
-        source = File.join(from, relative)
-        dest = File.join(to, relative)
-        if stat.directory? then FileUtils.mkdir_p(dest)
-        elsif stat.symlink? then add(digest, relative, "link", copy_link(source, dest))
-        elsif stat.file? then add(digest, relative, stat.executable? ? "exec" : "file", copy_file(source, dest, stat))
-        end
-      end
-      "sha256:#{digest.hexdigest}"
+      first = attempt(from, to)
+      first.consistency == "verified" ? first : attempt(from, to)
+    rescue SystemCallError => e
+      raise Failed, e.message
     end
 
     private
 
-    def each_entry(root)
-      entries = []
+    def attempt(from, to)
+      FileUtils.rm_rf(to)
+      FileUtils.mkdir_p(to)
+      before = entries(from)
+      digest = Digest::SHA256.new
+      before.each { |relative, stat| copy_entry(digest, from, to, relative, stat) }
+      same = signature(before) == signature(entries(from))
+      Copy.new(fingerprint: "sha256:#{digest.hexdigest}", consistency: same ? "verified" : "changed")
+    end
+
+    def copy_entry(digest, from, to, relative, stat)
+      source = File.join(from, relative)
+      dest = File.join(to, relative)
+      if stat.directory? then FileUtils.mkdir_p(dest)
+      elsif stat.symlink? then add(digest, relative, "link", copy_link(source, dest))
+      elsif stat.file? then add(digest, relative, stat.executable? ? "exec" : "file", copy_file(source, dest, stat))
+      end
+    rescue Errno::ENOENT, Errno::ELOOP, Errno::EINVAL
+      nil # 写す前に消えたか、種類が変わった。後の比較で changed になる
+    end
+
+    # フォルダの更新時刻は、除外したファイルの変更でも変わるので比べない。
+    def signature(entries)
+      entries.map { |path, s| [path, s.ftype, s.mode, *([s.size, s.mtime, s.ino] unless s.directory?)] }
+    end
+
+    def entries(root)
+      found = []
       Find.find(root) do |path|
         next if path == root
 
         relative = path.delete_prefix("#{root}/")
         Find.prune if excluded?(relative)
-        entries << [relative, File.lstat(path)]
+        found << [relative, File.lstat(path)]
+      rescue Errno::ENOENT
+        next # 一覧を作る間に消えた
       end
-      entries.sort_by(&:first).each { |relative, stat| yield relative, stat }
+      found.sort_by(&:first)
     end
 
     def excluded?(relative)

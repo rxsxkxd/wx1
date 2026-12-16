@@ -7,7 +7,7 @@ require "optparse"
 require "securerandom"
 require_relative "../lib/ci"
 
-RUNTIMES = { "docker" => CI::Runtime::Docker, "apple" => CI::Runtime::Apple }.freeze
+RUNTIMES = CI::Config::RUNTIMES
 
 options = { id: "run-#{SecureRandom.hex(4)}" }
 parser = OptionParser.new do |o|
@@ -22,8 +22,17 @@ parser.parse!
 missing = %i[runtime profiles profile source out] - options.keys
 abort "missing: #{missing.map { |k| "--#{k}" }.join(" ")}\n#{parser}" if missing.any?
 
+begin
+  # Dispatcher が起動のときにコンテナをすべて消すので、同時には動かさない。終わるまで持ち続ける。
+  lock = CI::InstanceLock.new(CI::Config.home)
+rescue CI::InstanceLock::AlreadyRunning => e
+  warn e.message
+  exit 2
+end
+
 orchestrator = CI::Orchestrator.new(runtime: RUNTIMES.fetch(options[:runtime]).new, profiles_dir: options[:profiles])
 result = orchestrator.run("id" => options[:id], "profile" => options[:profile],
                           "source_dir" => options[:source], "artifacts_dir" => options[:out])
+lock.release
 puts JSON.pretty_generate(result)
 exit({ "passed" => 0, "failed" => 1 }.fetch(result["outcome"], 2))

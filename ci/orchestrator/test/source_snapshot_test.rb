@@ -39,7 +39,32 @@ class SourceSnapshotTest < Minitest::Test
     refute_equal second, copy("d")
   end
 
+  def test_retries_once_when_the_source_changes_during_copy
+    assert_equal ["verified", "new"], copy_while_changing(times: 1)
+    assert_equal "changed", copy_while_changing(times: 2).first
+  end
+
+  def test_additional_excludes
+    CI::SourceSnapshot.new(excludes: ["/app"]).copy(@from, "#{@root}/a")
+    refute File.exist?("#{@root}/a/app")
+  end
+
   private
 
-  def copy(name) = CI::SourceSnapshot.new.copy(@from, "#{@root}/#{name}")
+  def copy(name) = CI::SourceSnapshot.new.copy(@from, "#{@root}/#{name}").fingerprint
+
+  # 写した直後に元を書き換える。2 回目の後の内容が "new" なら、やり直している。
+  def copy_while_changing(times:)
+    path = "#{@from}/app/models/order.rb"
+    File.write(path, "old")
+    snapshot = CI::SourceSnapshot.new
+    count = 0
+    snapshot.define_singleton_method(:copy_file) do |source, dest, stat|
+      super(source, dest, stat).tap do
+        File.write(path, count == 1 ? "new" : "newer") if source == path && (count += 1) <= times
+      end
+    end
+    result = snapshot.copy(@from, "#{@root}/c")
+    [result.consistency, File.read("#{@root}/c/app/models/order.rb")]
+  end
 end

@@ -3,7 +3,7 @@
 作成: 2026-12-16。Agent が置いた要求ファイルを受け付け、[Orchestrator](./orchestrator-design.md) に 1 件ずつ実行させ、結果をファイルで返す部分の設計。
 
 - 位置付け: [orchestrator-design.md](./orchestrator-design.md) の段階 5。ファイルの形式と役割の分け方は [file-based-agent-execution-bridge.md](../execution-bridge/file-based-agent-execution-bridge.md)（以下「元の設計書」）に従い、決まっていなかった点をここで決める。元の設計書の Runner は、この文書の Dispatcher と Orchestrator を合わせたものにあたる。
-- 状態: 段階 5a（骨組み）まで実装済み。フェイクでだけ確かめた。
+- 状態: 段階 5b まで実装済み。フェイクでだけ確かめた。使い方は「使い方」の節。
 
 ## 用語
 
@@ -63,6 +63,7 @@ flowchart TD
 └── jobs/ID/
     ├── request.json                  受け付けた要求と受付番号
     ├── running                       実行を始めた印
+    ├── published                     共有フォルダに写し終えた印
     ├── source/                       ソースの写し（終わったら消す）
     ├── artifacts/                    Orchestrator の保存先
     └── result.json                   確定した結果
@@ -121,7 +122,7 @@ Agent は、別の名前で書いてから改名するのが望ましい。た�
 3. 写し終わった後に、元のファイルの大きさと更新時刻が写す前と同じかを確かめる。違えば 1 回だけやり直し、それでも違えば `consistency` を `changed` にして実行する。
 4. 結果の `source` に、ハッシュ値と `consistency` を載せる。
 
-除外の一覧は管理者が `config.yml` に書く。既定は、どの深さでも `.git`・`.agent-bridge`・`node_modules`・`.env*`・`.DS_Store`、直下だけ `vendor/bundle`・`log`・`tmp`・`storage`・`coverage`・`config/master.key`・`config/credentials/*.key`。大きなものと秘密の値を、テストコンテナに渡さないため。
+除外の一覧は次の既定に、管理者が `config.yml` の `excludes` で足す。既定を外すことはできない。既定は、どの深さでも `.git`・`.agent-bridge`・`node_modules`・`.env*`・`.DS_Store`、直下だけ `vendor/bundle`・`log`・`tmp`・`storage`・`coverage`・`config/master.key`・`config/credentials/*.key`。大きなものと秘密の値を、テストコンテナに渡さないため。
 
 **`git` コマンドで一覧を作る方法はとらない。** 対象プロジェクトの `.git/config` は Agent が書き換えられ、`git ls-files` でも、設定（`core.fsmonitor`）に書かれたコマンドがホスト側で動くことがある。
 
@@ -150,7 +151,7 @@ Orchestrator の結果に、次を足して確定する。
 
 - `status` は `completed`・`rejected`・`interrupted`。`completed` 以外では `outcome` を `null` にする。
 - `diagnostics` は 20 件、1 件の `message` は 2,000 文字まで。超えたら `diagnostics_truncated` を `true` にする。
-- `artifacts/` に写すのは通常のファイルだけで、リンクは写さない。1 ジョブの合計は 20 MB まで。超えた分は写さず、診断に書く。
+- `artifacts/` に写すのは通常のファイルだけで、リンクは写さない。1 ジョブの合計は 20 MB・200 件までで、小さいものから選ぶ。写さなかったものは、診断（`artifacts_omitted`）に書く。
 
 ### 書く順番
 
@@ -161,7 +162,7 @@ Orchestrator の結果に、次を足して確定する。
 
 どのファイルも、同じフォルダに別の名前で書いてから改名する。Agent は **`results/ID/result.json` があることだけ**を、終わった印として使う。`state.json` は目安。
 
-1 の後で落ちた場合は、次の起動で 2 からやり直す。確定した結果は変えない。
+写し終えたら、内部フォルダに `published` を置く。1 の後で落ちた場合や、公開に失敗した場合は、次の起動と 60 秒ごとの確認で 2 からやり直す。確定した結果は変えない。
 
 ## 起動と終了
 
@@ -198,7 +199,7 @@ Orchestrator の結果に、次を足して確定する。
 { "updated_at": "2026-12-16T23:30:05+09:00", "runtime": "ok", "running": "job-003", "queued": 2 }
 ```
 
-`health.json` の `updated_at` が 30 秒以上古ければ、Dispatcher は止まっていると Agent は判断する。ジョブの実行中も更新できるように、書き込みは別のスレッドで行う。受付も同じスレッドで続け、実行中でも不正な要求をすぐに断れるようにする。
+`health.json` の `updated_at` が 30 秒以上古ければ、Dispatcher は止まっていると Agent は判断する。正常に終わったときは、ファイルごと消す。ジョブの実行中も更新できるように、書き込みは別のスレッドで行う。受付も同じスレッドで続け、実行中でも不正な要求をすぐに断れるようにする。
 
 ## 古いジョブの片付け
 
@@ -245,8 +246,10 @@ Orchestrator の結果に、次を足して確定する。
 
 ```text
 ci/orchestrator/
-├── bin/ci-dispatcher          # 段階 5b で作る
+├── bin/ci-dispatcher          # 起動コマンド
 └── lib/ci/
+    ├── config.rb              # 設定とプロファイルの読み込み
+    ├── artifacts.rb           # 公開する成果物の選び方
     ├── dispatcher.rb          # 起動、1 回分の処理、終了
     ├── request.rb             # 読み込みと検査
     ├── job_store.rb           # 内部フォルダの記録と状態
@@ -254,6 +257,21 @@ ci/orchestrator/
     ├── source_snapshot.rb     # ソースの写しとハッシュ値
     └── instance_lock.rb       # 二重起動の防止
 ```
+
+## 使い方
+
+内部フォルダ `~/Library/Application Support/ci-orchestrator/` に、`config.yml` と `profiles/<名前>.yml` を置く。場所は変えられない（ロックを 1 つにするため）。
+
+```yaml
+# config.yml
+project_dir: /path/to/rails-app   # 対象プロジェクト（絶対パス）
+runtime: docker                   # docker か apple
+excludes: []                      # 既定に足す除外。"/" で始めると直下だけ
+```
+
+`ci/orchestrator/bin/ci-dispatcher` で起動し、Ctrl-C で止める。設定やプロファイルを変えたら、起動し直す。
+
+段階 5c までは、`scope` が `files` の要求は `rejected` にする。無視してすべてを動かすと、範囲を取り違えた結果になるため。
 
 ## 進める順番
 

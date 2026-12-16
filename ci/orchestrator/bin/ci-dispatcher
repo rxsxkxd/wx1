@@ -1,0 +1,40 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# 要求ファイルを待ち受け、届いた順にテストを実行する。Ctrl-C か SIGTERM で終わる。
+# 設定: ~/Library/Application Support/ci-orchestrator/ の config.yml と profiles/
+# 終了コード: 0 = 止められて終わった、2 = 起動できない
+require_relative "../lib/ci"
+
+abort "usage: ci-dispatcher (no arguments)" unless ARGV.empty?
+
+home = CI::Config.home
+begin
+  lock = CI::InstanceLock.new(home)
+  config = CI::Config.new(home)
+rescue CI::InstanceLock::AlreadyRunning, CI::Config::Invalid => e
+  warn e.message
+  exit 2
+end
+
+logger = Logger.new($stderr, progname: "ci-dispatcher")
+dispatcher = CI::Dispatcher.new(
+  orchestrator: CI::Orchestrator.new(runtime: config.runtime, profiles_dir: config.profiles_dir),
+  store: CI::JobStore.new(home),
+  publisher: CI::Publisher.new(File.join(config.project_dir, ".agent-bridge")),
+  project_dir: config.project_dir, profiles: config.profiles,
+  snapshot: CI::SourceSnapshot.new(excludes: config.excludes), logger:
+)
+
+# シグナルの処理の中ではできることが限られるので、別のスレッドに渡す。
+signals = Thread::Queue.new
+%w[INT TERM].each { |name| trap(name) { signals << name } }
+Thread.new do
+  signals.pop
+  dispatcher.stop
+end
+
+logger.info("watching #{config.project_dir} (profiles: #{config.profiles.join(", ")})")
+dispatcher.run
+logger.info("stopped")
+lock.release

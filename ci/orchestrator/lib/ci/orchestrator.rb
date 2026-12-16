@@ -21,6 +21,9 @@ module CI
       @clock = clock
     end
 
+    # 製品が使えなければ Runtime::Error。
+    def check = @runtime.check
+
     # job: "id" / "profile" / "source_dir" / "artifacts_dir"
     def run(job)
       id, profile_name, source_dir, artifacts_dir = job.fetch_values("id", "profile", "source_dir", "artifacts_dir")

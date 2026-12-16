@@ -9,7 +9,7 @@ module CI
     class AlreadyRunning < StandardError; end
 
     def initialize(dir)
-      FileUtils.mkdir_p(dir)
+      FileUtils.mkdir_p(dir, mode: 0o700)
       @file = File.open(File.join(dir, "lock"), File::RDWR | File::CREAT)
       return if @file.flock(File::LOCK_EX | File::LOCK_NB)
 
