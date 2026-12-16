@@ -1,0 +1,29 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# プロファイルを 1 つ実行し、結果を JSON で出す。
+# 終了コード: 0 = passed、1 = failed、2 = それ以外
+require "optparse"
+require "securerandom"
+require_relative "../lib/ci"
+
+RUNTIMES = { "docker" => CI::Runtime::Docker, "apple" => CI::Runtime::Apple }.freeze
+
+options = { id: "run-#{SecureRandom.hex(4)}" }
+parser = OptionParser.new do |o|
+  o.on("--runtime NAME", RUNTIMES.keys) { |v| options[:runtime] = v }
+  o.on("--profiles DIR") { |v| options[:profiles] = v }
+  o.on("--profile NAME") { |v| options[:profile] = v }
+  o.on("--source DIR") { |v| options[:source] = v }
+  o.on("--out DIR", "空のフォルダか、まだないフォルダ") { |v| options[:out] = v }
+  o.on("--id ID") { |v| options[:id] = v }
+end
+parser.parse!
+missing = %i[runtime profiles profile source out] - options.keys
+abort "missing: #{missing.map { |k| "--#{k}" }.join(" ")}\n#{parser}" if missing.any?
+
+orchestrator = CI::Orchestrator.new(runtime: RUNTIMES.fetch(options[:runtime]).new, profiles_dir: options[:profiles])
+result = orchestrator.run("id" => options[:id], "profile" => options[:profile],
+                          "source_dir" => options[:source], "artifacts_dir" => options[:out])
+puts JSON.pretty_generate(result)
+exit({ "passed" => 0, "failed" => 1 }.fetch(result["outcome"], 2))

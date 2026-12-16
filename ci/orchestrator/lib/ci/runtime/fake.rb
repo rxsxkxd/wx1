@@ -8,7 +8,7 @@ module CI
     # メモリ上で状態を持つフェイク。コンテナは動かさない。
     # exec の結果は on_exec で決める。決めていないコマンドは、成功扱いにせず例外にする。
     class Fake
-      Container = Struct.new(:handle, :spec, :address, :files)
+      Container = Struct.new(:handle, :spec, :address, :files, :modes)
       # on_exec のブロックに渡す値。files はコンテナの中のファイル（パス => 内容）で、書き換えられる。
       Call = Data.define(:command, :env, :workdir, :files, :spec, :runtime)
       Reply = Data.define(:exit_code, :stdout, :stderr, :duration_sec) do
@@ -79,7 +79,7 @@ module CI
         @sequence += 1
         handle = Handle.new(id: "fake-#{@sequence}", job_id: spec.job_id, role: spec.role)
         record(:start, spec.role)
-        @containers[handle.id] = Container.new(handle, spec, "10.0.0.#{@sequence}", {})
+        @containers[handle.id] = Container.new(handle, spec, "10.0.0.#{@sequence}", {}, {})
         guard(:start, role: spec.role, after: true)
         handle
       end
@@ -115,9 +115,11 @@ module CI
         guard(:copy_in, role: handle.role)
         raise CopyFailed, "not a directory: #{from}" unless File.directory?(from)
 
-        files = find(handle).files
+        container = find(handle)
         Pathname(from).glob("**/*", File::FNM_DOTMATCH).select(&:file?).each do |path|
-          files[File.join(to, path.relative_path_from(from))] = path.binread
+          dest = File.join(to, path.relative_path_from(from))
+          container.files[dest] = path.binread
+          container.modes[dest] = path.stat.mode & 0o777
         end
         record(:copy_in, handle.role, to)
       end
@@ -125,12 +127,14 @@ module CI
       def copy_out(handle, from, to)
         guard(:copy_out, role: handle.role)
         record(:copy_out, handle.role, from)
-        find(handle).files.each do |path, content|
+        container = find(handle)
+        container.files.each do |path, content|
           next unless path.start_with?("#{from}/")
 
           dest = File.join(to, path.delete_prefix("#{from}/"))
           FileUtils.mkdir_p(File.dirname(dest))
           File.binwrite(dest, content)
+          File.chmod(container.modes[path], dest) if container.modes[path]
         end
       end
 

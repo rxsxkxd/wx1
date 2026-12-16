@@ -8,7 +8,7 @@ module CI
   class Orchestrator
     class ServiceNotReady < StandardError; end
 
-    JOB_ID = /\A[a-z0-9][a-z0-9_-]{0,62}\z/
+    JOB_ID = /\A[a-z0-9][a-z0-9_-]{0,39}\z/
     SOURCE_DIR = "/src"
     RESULTS_DIR = "/results"
     IDLE_COMMAND = %w[sleep infinity].freeze

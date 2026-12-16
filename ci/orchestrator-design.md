@@ -3,7 +3,7 @@
 作成: 2026-12-16。自前の Orchestrator を Ruby で作り、Docker と Apple Container の両方でテストを動かすための設計。コンテナの操作を 1 つの IF にまとめ、フェイクを相手に開発を進める。
 
 - 位置付け: [local_ci_architecture_atlas.html](./local_ci_architecture_atlas.html) の図 12 の Orchestrator を自前で作る場合の設計。要求と結果のファイルの形式は [file-based-agent-execution-bridge.md](../execution-bridge/file-based-agent-execution-bridge.md) に従う。
-- 状態: **段階 2 まで実装済み**（`ci/orchestrator/`。フェイクだけで動く）。Docker と Apple Container では動かしていない。製品の仕様は、手元の CLI のヘルプ（Docker 29.10.2、Apple Container 1.7.1）、[Dagger の試行](./dagger-trial.md)、別プロジェクト `example/apple_con` の記録（Apple Container 1.1.0 での実測）から取った。
+- 状態: **段階 3a まで実装済み**（`ci/orchestrator/`）。`DockerRuntime` と `AppleRuntime` は、偽のコマンドで引数の組み立てと出力の読み取りを確かめただけで、実物の Docker と Apple Container では動かしていない。製品の仕様は、手元の CLI のヘルプ（Docker 29.10.2、Apple Container 1.7.1）、[Dagger の試行](./dagger-trial.md)、別プロジェクト `example/apple_con` の記録（Apple Container 1.1.0 での実測）から取った。
 
 ## 用語
 
@@ -118,7 +118,7 @@ Orchestrator がしたいことで切る。`docker` のオプションをその�
 | `start(spec)` | コンテナを起動し、`handle` を返す | `ImageMissing` / `StartFailed` |
 | `address(handle)` | 同じネットワークのコンテナから見た接続先を返す | `StartFailed` |
 | `exec(handle, command, timeout:, env:, workdir:, stdout:, stderr:)` | 中でコマンドを動かし、`ExecResult` を返す | 時間切れは例外にせず `ExecResult` で返す |
-| `copy_in(handle, from, to)` / `copy_out(handle, from, to)` | ファイルの受け渡し | `CopyFailed` |
+| `copy_in(handle, from, to)` / `copy_out(handle, from, to)` | フォルダの中身の受け渡し。製品の copy 命令は使わず、`exec` に tar を流す。テスト用のイメージに tar が要る | `CopyFailed` |
 | `logs(handle)` | サービスコンテナのログ（調査用） | — |
 | `list(job_id)` | そのジョブのコンテナ。引数なしなら、この Orchestrator が作ったものすべて | — |
 | `jobs` | コンテナかネットワークが残っているジョブの ID。コンテナを作る前に落ちたジョブも見つけるために要る | — |
@@ -222,7 +222,16 @@ services:
 
 フェイクでは毎回流す。Docker と Apple Container では、環境変数で指定したときだけ流す。K7 は製品によって保証できない可能性があるので、結果を見て、契約に残すかを決める。
 
-## ファイルの構成（案）
+実物に流すとき（イメージは先に用意しておく）:
+
+```sh
+CI_CONTRACT=docker CI_CONTRACT_IMAGE=<手元のイメージ> rake test
+CI_CONTRACT=apple  CI_CONTRACT_IMAGE=<手元のイメージ> rake test
+```
+
+イメージには `sh`・`sleep`・`tar`・`nc` が要る。
+
+## ファイルの構成
 
 ```text
 ci/orchestrator/
@@ -234,6 +243,7 @@ ci/orchestrator/
 │   ├── command.rb                # 制限時間つきの外部コマンド実行
 │   └── runtime/
 │       ├── fake.rb
+│       ├── cli.rb                # docker と apple の共通部分
 │       ├── docker.rb
 │       └── apple.rb
 └── test/
@@ -250,22 +260,26 @@ Dispatcher（要求ファイルの監視と順番の管理）は、1 ジョブ�
 | --- | --- | --- |
 | 1 | IF、フェイク、Orchestrator の骨組み | フェイクで「DB つきのジョブが成功する」が通る |
 | 2 | フェイクの失敗のシナリオを使い、異常時の処理を作り込む | 「フェイク」の表のシナリオがすべて通る |
-| 3 | `DockerRuntime` と `AppleRuntime` を最小で作る | 両方で、PostgreSQL につなぐ 1 ジョブと、K1〜K11 の結果が出る |
-| 4 | 段階 3 で分かった差を、IF・フェイク・契約テストに戻す | 3 つの実装が同じ契約テストを通る |
+| 3a | `DockerRuntime` と `AppleRuntime` を書く | 偽のコマンドを相手にしたテストが通る |
+| 3b | 実物で動かす | 両方で、PostgreSQL につなぐ 1 ジョブと、K1〜K11 の結果が出る |
+| 4 | 段階 3b で分かった差を、IF・フェイク・契約テストに戻す | 3 つの実装が同じ契約テストを通る |
 | 5 | Dispatcher をつなぐ | 要求ファイルから `result.json` まで通る |
 
-手元の Docker と Apple Container にはイメージが 1 つもないので、フェイクを先に進める（2026-12-16 に段階 2 と 3 を入れ替えた）。ただし IF が正しいかは、本物 2 つを通すまで分からない。Dispatcher を作る前に、必ず段階 3 を通す。
+**段階 3b は保留中**（2026-12-16）。イメージをダウンロードできる環境になってから行う。取得するのは `postgres:16-alpine`（DB とテスト用を兼ねる。arm64 で約 117 MB を、Docker と Apple Container にそれぞれ）と、Apple Container の初期化用イメージ（約 66 MB）で、合計 約 300 MB。
+
+手元の Docker と Apple Container にはイメージが 1 つもないので、フェイクを先に進める（2026-12-16 に段階 2 と 3 を入れ替えた）。ただし IF が正しいかは、本物 2 つを通すまで分からない。Dispatcher を作る前に、必ず段階 3b を通す。
 
 ## 確かめていないこと
 
-段階 3 で確かめる。どれかが崩れると、「実行の方式」か IF を見直す。
+段階 3b で確かめる。どれかが崩れると、「実行の方式」か IF を見直す。
 
 1. Apple Container の `exec` が、中のコマンドの終了コードをそのまま返すか。
-2. Apple Container の `copy` が、`~/Documents` 配下のファイルを扱えるか。フォルダと実行権限を保てるか。
+2. Apple Container の `exec --interactive` が、tar のようなバイナリの入出力を壊さずに通し、入力の終わりを伝えるか。
 3. Apple Container 1.7.1 で、コンテナ名の解決ができるようになっているか。できても `address` の方式は変えない。
 4. Apple Container で、ジョブごとにネットワークを作って消せるか。かかる時間と、数の上限。
 5. Apple Container で、手元にないイメージを指定したとき、取得せずに失敗させられるか。`run` に `--pull` に当たるオプションは見当たらないので、`image?` で先に調べる必要がありそう。
-6. `exec` を時間切れで止めた後、中のプロセスがどうなるか（両製品）。
+6. Apple Container の JSON の形（`configuration.labels`、`status.networks`）が想定どおりか。止まった製品を `system status` の終了コードで見分けられるか。
+7. `exec` を時間切れで止めた後、中のプロセスがどうなるか（両製品）。
 
 ## 実装で決めたこと
 

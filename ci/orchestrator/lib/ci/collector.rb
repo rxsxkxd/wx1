@@ -12,6 +12,8 @@ module CI
     def judge(exec_result, report_path)
       return error("timeout", "test command timed out", outcome: "timeout") if exec_result.timed_out
       return error("report_missing", "report not found") unless File.file?(report_path)
+      # レポートはテストコードが作るので信用しない。リンクをたどると、ホストの別のファイルを読まされる。
+      return error("report_broken", "report is a symbolic link") if File.symlink?(report_path)
 
       summary = JSON.parse(File.read(report_path)).fetch("summary")
       examples = summary.fetch("example_count")

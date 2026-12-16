@@ -12,6 +12,12 @@ class FakeRuntimeTest < Minitest::Test
 
   def script(runtime, command, **reply) = runtime.on_exec(command) { CI::Runtime::Fake::Reply.new(**reply) }
 
+  def script_probe(runtime, command, address)
+    runtime.on_exec(command) do |call|
+      CI::Runtime::Fake::Reply.new(exit_code: call.runtime.reachable?(call.spec, address) ? 0 : 1)
+    end
+  end
+
   def test_unscripted_exec_raises
     handle = start_container
     assert_raises(CI::Runtime::Error) { @rt.exec(handle, ["unknown"], timeout: 1) }
