@@ -3,7 +3,7 @@
 作成: 2026-12-16。自前の Orchestrator を Ruby で作り、Docker と Apple Container の両方でテストを動かすための設計。コンテナの操作を 1 つの IF にまとめ、フェイクを相手に開発を進める。
 
 - 位置付け: [local_ci_architecture_atlas.html](./local_ci_architecture_atlas.html) の図 12 の Orchestrator を自前で作る場合の設計。要求と結果のファイルの形式は [file-based-agent-execution-bridge.md](../execution-bridge/file-based-agent-execution-bridge.md) に従う。
-- 状態: **段階 4 まで完了**（`ci/orchestrator/`、2026-12-16）。Docker 29.10 と Apple Container 1.8.0 の実物で、契約テストと、PostgreSQL につなぐサンプルのジョブが通った。次は段階 5（Dispatcher。設計は [dispatcher-design.md](./dispatcher-design.md)）。
+- 状態: **段階 4 まで完了**（`ci/orchestrator/`、2026-12-16）。Docker 29.10 と Apple Container 1.8.0 の実物で、契約テストと、PostgreSQL につなぐサンプルのジョブが通った。段階 5（Dispatcher）も完了（[dispatcher-design.md](./dispatcher-design.md)）。
 
 ## 用語
 
@@ -294,8 +294,8 @@ Dispatcher（要求ファイルの監視と順番の管理）は、1 ジョブ�
 
 ## 確かめていないこと
 
-1. 実際の Rails アプリと RSpec。サンプルは、RSpec と同じ形のレポートを書くシェルスクリプト。
-2. 実物での、Orchestrator が途中で落ちた後の `recover` と、ジョブの途中で製品が止まった場合。フェイクでだけ確かめた。
+1. 実際の Rails アプリ。Rails 8.0 の小さなサンプルでは、Docker で確かめた（dispatcher-design.md）。
+2. Apple Container での、Orchestrator が途中で落ちた後の `recover` と、ジョブの途中で製品が止まった場合。Docker では確かめた。
 3. 複数のジョブの同時実行と、ネットワークの数の上限。
 4. 大きなソースの受け渡しにかかる時間。今は `.git` なども含めてフォルダ全体を送る。
 

@@ -1,0 +1,3 @@
+# 接続先は DATABASE_URL で渡す。
+test:
+  adapter: postgresql

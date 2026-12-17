@@ -1,0 +1,25 @@
+name: rails-test
+timeout_sec: 300
+test:
+  image: rails-sample-test:local
+  # DB はジョブごとに空なので、先にテーブルを作る。指定されたファイルは末尾に付き、"$@" に入る。
+  command:
+    - sh
+    - -c
+    - bin/rails db:schema:load && exec bundle exec rspec --format progress --format json --out /results/rspec.json "$@"
+    - rspec
+  paths: ["spec/**/*_spec.rb"]
+  report: rspec.json
+  cpus: 2
+  memory_mb: 1024
+  env:
+    DATABASE_URL: "postgres://postgres:test@{{services.db.address}}:5432/app_test"
+services:
+  db:
+    image: postgres:16-alpine
+    cpus: 1
+    memory_mb: 512
+    env: { POSTGRES_PASSWORD: test, POSTGRES_DB: app_test }
+    ready:
+      command: ["pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      timeout_sec: 60

@@ -244,6 +244,22 @@ class DispatcherTest < Minitest::Test
     assert_equal 1, @log.string.scan("waiting for the runtime").size
   end
 
+  def test_leftovers_are_removed_before_the_next_job
+    @dispatcher.start
+    @runtime.on_exec(["run-tests"]) { @runtime.unresponsive! && Reply.new } # ジョブの途中で製品が止まる
+    put_request("job-001")
+    tick
+    assert_includes kinds(read("results/job-001/result.json")), "cleanup_failed"
+    @runtime.recover!
+    assert_equal ["job-001"], @runtime.jobs
+
+    script_tests(examples: 3, failures: 0, exit_code: 0)
+    put_request("job-002")
+    assert_equal "job-002", tick
+    assert_equal "passed", read("results/job-002/result.json")["outcome"]
+    assert_cleaned
+  end
+
   # ---- 共有フォルダと成果物
 
   def test_link_placed_by_the_agent_is_not_followed_and_publishing_is_retried

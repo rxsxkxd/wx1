@@ -23,6 +23,7 @@ module CI
     KEEP_JOBS = 200
     MAX_AGE_SEC = 7 * 24 * 60 * 60
 
+    CLEANUP_FAILURES = %w[cleanup_failed cleanup_incomplete].freeze
     PUBLISH_ERRORS = [Publisher::Unsafe, SystemCallError].freeze
 
     def initialize(orchestrator:, store:, publisher:, project_dir:, profiles:,
@@ -105,7 +106,10 @@ module CI
           @store.mark_running(id)
           publish_state(id, "running")
         end
-        finish(id, execute(id))
+        result = execute(id)
+        # 後始末が済んでいなければ、次のジョブの前に片付け直す
+        @recovered = false if result["diagnostics"].any? { |d| CLEANUP_FAILURES.include?(d["kind"]) }
+        finish(id, result)
       end
       id
     end
