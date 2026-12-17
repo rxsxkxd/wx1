@@ -8,9 +8,9 @@ module CI
     class Invalid < StandardError; end
 
     RUNTIMES = { "docker" => Runtime::Docker, "apple" => Runtime::Apple }.freeze
-    KEYS = %w[project_dir runtime excludes].freeze
+    KEYS = %w[project_dir runtime excludes default_profile].freeze
 
-    attr_reader :project_dir, :runtime, :excludes, :profiles_dir, :profiles
+    attr_reader :project_dir, :runtime, :excludes, :profiles_dir, :profiles, :default_profile
 
     # 内部フォルダ。ロックを 1 つにするため、場所は変えられない。
     def self.home = File.expand_path("~/Library/Application Support/ci-orchestrator")
@@ -22,6 +22,7 @@ module CI
       @excludes = SourceSnapshot::DEFAULT_EXCLUDES + excludes_from(data.fetch("excludes", []))
       @profiles_dir = File.join(home, "profiles")
       @profiles = load_profiles
+      @default_profile = default_profile_from(data["default_profile"])
     end
 
     private
@@ -53,6 +54,14 @@ module CI
       raise Invalid, "excludes must be a list of strings" unless value.is_a?(Array) && value.all?(String)
 
       value
+    end
+
+    # 1 つしかなければ、それを既定にする。複数あって指定もなければ nil（合図の中身で指定する）。
+    def default_profile_from(name)
+      return (@profiles.keys.first if @profiles.size == 1) if name.nil?
+      raise Invalid, "default_profile must be one of: #{@profiles.keys.join(", ")}" unless @profiles.key?(name)
+
+      name
     end
 
     def load_profiles

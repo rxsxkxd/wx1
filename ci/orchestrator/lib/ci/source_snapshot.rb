@@ -13,7 +13,7 @@ module CI
 
     # "/" を含むものは対象プロジェクトの直下から、含まないものはどの深さでも当てはめる。
     DEFAULT_EXCLUDES = %w[
-      .git .agent-bridge node_modules .env* .DS_Store
+      .git .agent-bridge node_modules .env* .DS_Store /.claude/worktrees
       /vendor/bundle /log /tmp /storage /coverage /config/master.key /config/credentials/*.key
     ].freeze
 

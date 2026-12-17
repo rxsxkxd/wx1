@@ -26,19 +26,27 @@ module CI
 
     # ファイルがなければ Errno::ENOENT のまま返す。
     def self.read(path, profiles:)
+      new(File.basename(path, ".json"), parse(read_text(path)), profiles:)
+    end
+
+    def self.read_text(path)
       raise Invalid, "request must be a regular file" unless File.lstat(path).file?
 
       # 調べた後に差し替えられても、リンクをたどらず、名前付きパイプでも止まらない。
       text = File.open(path, File::RDONLY | File::NOFOLLOW | File::NONBLOCK) { |f| f.read(MAX_BYTES + 1) }.to_s
       raise Invalid, "request is larger than #{MAX_BYTES} bytes" if text.bytesize > MAX_BYTES
 
-      new(File.basename(path, ".json"), JSON.parse(text.force_encoding(Encoding::UTF_8)), profiles:)
-    rescue JSON::ParserError, EncodingError => e
-      raise Unreadable, "request is not valid JSON: #{AtomicFile.scrub(e.message)}"
+      text.dup.force_encoding(Encoding::UTF_8).scrub
     rescue Errno::ENOENT
       raise
     rescue SystemCallError => e
       raise Invalid, e.message
+    end
+
+    def self.parse(text)
+      JSON.parse(text)
+    rescue JSON::ParserError, EncodingError => e
+      raise Unreadable, "request is not valid JSON: #{AtomicFile.scrub(e.message)}"
     end
 
     # profiles: 名前 => Profile

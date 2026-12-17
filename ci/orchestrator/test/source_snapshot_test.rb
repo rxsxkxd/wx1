@@ -8,7 +8,7 @@ class SourceSnapshotTest < Minitest::Test
     @from = "#{@root}/from"
     { "app/models/order.rb" => "class Order; end", "app/views/log/index.erb" => "log view", "bin/rails" => "#!",
       ".rspec" => "--color", ".git/config" => "x", "node_modules/a/b.js" => "x", "log/test.log" => "x",
-      ".env" => "SECRET=1", ".env.local" => "SECRET=1", "config/master.key" => "x",
+      ".env" => "SECRET=1", ".claude/worktrees/x/a.rb" => "x", ".claude/skills/a.md" => "x", ".env.local" => "SECRET=1", "config/master.key" => "x",
       "config/credentials/test.key" => "x", "engines/a/node_modules/c.js" => "x" }.each do |path, content|
       FileUtils.mkdir_p(File.dirname("#{@from}/#{path}"))
       File.write("#{@from}/#{path}", content)
@@ -22,7 +22,7 @@ class SourceSnapshotTest < Minitest::Test
   def test_copies_source_without_secrets_and_large_directories
     copy("a")
     files = Dir.glob("#{@root}/a/**/*", File::FNM_DOTMATCH).reject { |p| File.directory?(p) }
-    assert_equal %w[.rspec app/models/order.rb app/views/log/index.erb bin/rails link],
+    assert_equal %w[.claude/skills/a.md .rspec app/models/order.rb app/views/log/index.erb bin/rails link],
                  files.map { |p| p.delete_prefix("#{@root}/a/") }.sort
     assert File.executable?("#{@root}/a/bin/rails")
     assert_equal "/etc/hosts", File.readlink("#{@root}/a/link"), "リンクはたどらない"

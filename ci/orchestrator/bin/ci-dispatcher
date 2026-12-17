@@ -23,6 +23,7 @@ dispatcher = CI::Dispatcher.new(
   store: CI::JobStore.new(home),
   publisher: CI::Publisher.new(File.join(config.project_dir, ".agent-bridge")),
   project_dir: config.project_dir, profiles: config.profiles,
+  default_profile: config.default_profile,
   snapshot: CI::SourceSnapshot.new(excludes: config.excludes), logger:
 )
 

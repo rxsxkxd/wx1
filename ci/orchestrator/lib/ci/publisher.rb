@@ -14,6 +14,12 @@ module CI
     # 呼ぶたびに、リンクに差し替えられていないかを確かめる。
     def requests_dir = ensure_dir("requests")
 
+    # Agent が更新する、合図のファイル
+    def trigger_path = File.join(ensure_dir, "run.json")
+
+    # 合図で始めたジョブの、最新の状態と結果
+    def latest(data) = AtomicFile.write_json(File.join(ensure_dir, "latest.json"), data)
+
     def capabilities(data) = AtomicFile.write_json(File.join(ensure_dir, "capabilities.json"), data)
 
     def health(data) = AtomicFile.write_json(File.join(ensure_dir, "health.json"), data)

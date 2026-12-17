@@ -51,6 +51,8 @@ flowchart TD
 ├── capabilities.json                 使えるプロファイルと範囲（起動時に書く）
 ├── health.json                       Dispatcher の状態（5 秒ごとに書く）
 ├── requests/ID.json                  Agent が書く
+├── run.json                          合図。Agent が更新すると、Dispatcher が ID を付けて 1 回実行する
+├── latest.json                       合図で始めたジョブの、最新の状態と結果
 └── results/ID/
     ├── state.json                    進み具合
     ├── result.json                   確定した結果
@@ -60,6 +62,7 @@ flowchart TD
 ├── lock                              二重起動の防止
 ├── config.yml                        管理者が書く設定
 ├── profiles/                         管理者が書くプロファイル
+├── trigger.json                      最後に受け付けた合図
 └── jobs/ID/
     ├── request.json                  受け付けた要求と受付番号
     ├── running                       実行を始めた印
@@ -122,7 +125,7 @@ Agent は、別の名前で書いてから改名するのが望ましい。た�
 3. 写し終わった後に、元のファイルの大きさと更新時刻が写す前と同じかを確かめる。違えば 1 回だけやり直し、それでも違えば `consistency` を `changed` にして実行する。
 4. 結果の `source` に、ハッシュ値と `consistency` を載せる。
 
-除外の一覧は次の既定に、管理者が `config.yml` の `excludes` で足す。既定を外すことはできない。既定は、どの深さでも `.git`・`.agent-bridge`・`node_modules`・`.env*`・`.DS_Store`、直下だけ `vendor/bundle`・`log`・`tmp`・`storage`・`coverage`・`config/master.key`・`config/credentials/*.key`。大きなものと秘密の値を、テストコンテナに渡さないため。
+除外の一覧は次の既定に、管理者が `config.yml` の `excludes` で足す。既定を外すことはできない。既定は、どの深さでも `.git`・`.agent-bridge`・`node_modules`・`.env*`・`.DS_Store`、直下だけ `.claude/worktrees`・`vendor/bundle`・`log`・`tmp`・`storage`・`coverage`・`config/master.key`・`config/credentials/*.key`。大きなものと秘密の値を、テストコンテナに渡さないため。
 
 **`git` コマンドで一覧を作る方法はとらない。** 対象プロジェクトの `.git/config` は Agent が書き換えられ、`git ls-files` でも、設定（`core.fsmonitor`）に書かれたコマンドがホスト側で動くことがある。
 
@@ -255,6 +258,7 @@ ci/orchestrator/
     ├── artifacts.rb           # 公開する成果物の選び方
     ├── dispatcher.rb          # 起動、1 回分の処理、終了
     ├── request.rb             # 読み込みと検査
+    ├── trigger.rb             # 合図のファイル（run.json）
     ├── job_store.rb           # 内部フォルダの記録と状態
     ├── publisher.rb           # 共有フォルダへの書き込み
     ├── source_snapshot.rb     # ソースの写しとハッシュ値
@@ -270,6 +274,7 @@ ci/orchestrator/
 project_dir: /path/to/rails-app   # 対象プロジェクト（絶対パス）
 runtime: docker                   # docker か apple
 excludes: []                      # 既定に足す除外。"/" で始めると直下だけ
+default_profile: rails-test       # 合図のファイルで省いたときに使う。プロファイルが 1 つなら省ける
 ```
 
 `ci/orchestrator/bin/ci-dispatcher` で起動し、Ctrl-C で止める。設定やプロファイルを変えたら、起動し直す。
@@ -324,7 +329,7 @@ excludes: []                      # 既定に足す除外。"/" で始めると�
 - 公式ドキュメントは、このサンドボックスを「セキュリティの境界ではない」としている。**誤って書き換えるのを防ぐもの**と考え、悪意のあるコードを Agent に扱わせるなら、Agent 自体をコンテナか仮想マシンで動かす。
 - 対象プロジェクトのフォルダで Claude Code を起動すれば、共有フォルダは書ける範囲に入る。
 - 設定が実際に効くかは、まだ確かめていない。
-- 使い方と設定の案は [claude-code-integration-design.md](./claude-code-integration-design.md)。
+- `run.json` と `latest.json` の決まり、Claude への手順書、設定の案は [claude-code-integration-design.md](./claude-code-integration-design.md)。
 
 ### 対象プロジェクト: Ruby 3.3 / Rails 8.0
 

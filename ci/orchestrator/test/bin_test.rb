@@ -44,7 +44,8 @@ class BinTest < Minitest::Test
       { "project_dir" => @root, "runtime" => "docker" } => /must not contain/,
       { "project_dir" => @project, "runtime" => "podman" } => /runtime must be/,
       { "project_dir" => @project, "runtime" => "docker", "exclude" => [] } => /unknown keys/,
-      { "project_dir" => @project, "runtime" => "docker", "excludes" => "x" } => /excludes must be/ }.each do |data, message|
+      { "project_dir" => @project, "runtime" => "docker", "excludes" => "x" } => /excludes must be/,
+      { "project_dir" => @project, "runtime" => "docker", "default_profile" => "x" } => /default_profile must be/ }.each do |data, message|
       config(data)
       _, err, status = run_bin("ci-dispatcher")
       assert_equal 2, status.exitstatus

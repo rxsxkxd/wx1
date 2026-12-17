@@ -26,13 +26,14 @@ module CI
     CLEANUP_FAILURES = %w[cleanup_failed cleanup_incomplete].freeze
     PUBLISH_ERRORS = [Publisher::Unsafe, SystemCallError].freeze
 
-    def initialize(orchestrator:, store:, publisher:, project_dir:, profiles:,
+    def initialize(orchestrator:, store:, publisher:, project_dir:, profiles:, default_profile: nil,
                    snapshot: SourceSnapshot.new, clock: SystemClock.new, logger: Logger.new($stderr))
       @orchestrator = orchestrator
       @store = store
       @publisher = publisher
       @project_dir = project_dir
       @profiles = profiles
+      @default_profile = default_profile
       @snapshot = snapshot
       @clock = clock
       @logger = logger
@@ -88,11 +89,13 @@ module CI
       @publisher.capabilities(capabilities)
     end
 
-    # 新しい要求を、置かれた順（更新時刻の順）に受け付ける。
+    # 新しい要求を、置かれた順（更新時刻の順）に受け付ける。合図のファイルの更新も見る。
     def scan
       paths = new_request_paths
-      @unsettled.keep_if { |path, _| paths.include?(path) }
+      @unsettled.keep_if { |key, _| key == :trigger || paths.include?(key) }
       paths.each { |path| receive(path) }
+      receive_trigger
+      @lock.synchronize { refresh_latest }
     end
 
     # 順番待ちの先頭を 1 件だけ実行し、その ID を返す。実行しなければ nil。
@@ -105,6 +108,7 @@ module CI
         @lock.synchronize do
           @store.mark_running(id)
           publish_state(id, "running")
+          refresh_latest
         end
         result = execute(id)
         # 後始末が済んでいなければ、次のジョブの前に片付け直す
@@ -182,7 +186,69 @@ module CI
 
     def receive(path)
       id = File.basename(path, ".json")
-      request = Request.read(path, profiles: @profiles)
+      submit(id, Request.read(path, profiles: @profiles))
+    rescue Request::Unreadable => e
+      @lock.synchronize { reject(id, nil, "request_invalid", e.message) } if settled?(path, file_signature(path))
+    rescue Request::Invalid => e
+      @lock.synchronize { reject(id, e.data, "request_invalid", e.message) }
+    rescue Errno::ENOENT
+      nil # 読む前に消えた
+    end
+
+    # 合図で始めるジョブは、同時に 1 つだけにする。実行中の更新は、終わってから最新の中身で 1 回だけ受け付ける。
+    def receive_trigger
+      signal = Trigger.read(@publisher.trigger_path)
+      last = @store.trigger
+      return if signal.nil? || signal.signature == last["signature"]
+      return unless settled?(:trigger, signal.signature)
+      return if @lock.synchronize { trigger_state(last["id"]) != :finalized }
+
+      number, id = next_trigger_id(last["number"])
+      begin
+        submit(id, signal.request(id, profiles: @profiles, default_profile: @default_profile))
+      rescue Request::Invalid => e
+        @lock.synchronize { reject(id, e.data, "request_invalid", e.message) }
+      end
+      @store.record_trigger(number, id, signal.signature)
+    end
+
+    # まだ合図がないか、古い記録を片付けた後なら、終わったものとみなす。
+    def trigger_state(id) = id && @store.known?(id) ? @store.state(id) : :finalized
+
+    def next_trigger_id(number)
+      loop do
+        number += 1
+        id = format("run-%06d", number)
+        return [number, id] unless @store.known?(id)
+      end
+    end
+
+    # @lock の中で呼ぶ。変わったときだけ書く。書けなくても続け、次の機会にやり直す。
+    def refresh_latest
+      last = @store.trigger
+      id = last["id"]
+      return unless id && @store.known?(id)
+
+      state = @store.state(id)
+      data = { "number" => last["number"], "status" => state == :finalized ? "finished" : state.to_s,
+               "waiting" => trigger_waiting?(last), "dir" => "results/#{id}",
+               "result" => (@store.result(id) if state == :finalized) }
+      return if data == @latest
+
+      @publisher.latest(data)
+      @latest = data
+      @warned.delete(:latest)
+    rescue *PUBLISH_ERRORS => e
+      warn_once(:latest, "could not write latest.json: #{e.message}")
+    end
+
+    # まだ受け付けていない合図があるか。
+    def trigger_waiting?(last)
+      signal = Trigger.read(@publisher.trigger_path)
+      !signal.nil? && signal.signature != last["signature"]
+    end
+
+    def submit(id, request)
       @lock.synchronize do
         next reject(id, request.data, "queue_full", "more than #{MAX_QUEUE} jobs are waiting") if @store.queue.size >= MAX_QUEUE
 
@@ -190,25 +256,22 @@ module CI
         publish_state(id, "queued")
         @logger.info("#{id}: accepted")
       end
-    rescue Request::Unreadable => e
-      @lock.synchronize { reject(id, nil, "request_invalid", e.message) } if settled?(path)
-    rescue Request::Invalid => e
-      @lock.synchronize { reject(id, e.data, "request_invalid", e.message) }
-    rescue Errno::ENOENT
-      nil # 読む前に消えた
     end
 
-    # 大きさと更新時刻が SETTLE_SEC の間変わらなければ、書きかけではないとみなす。
-    def settled?(path)
-      stat = File.lstat(path)
-      signature = [stat.size, stat.mtime]
-      previous, since = @unsettled[path]
+    # SETTLE_SEC の間変わらなければ、書きかけではないとみなす。
+    def settled?(key, signature)
+      previous, since = @unsettled[key]
       return @clock.now - since >= SETTLE_SEC if previous == signature
 
-      @unsettled[path] = [signature, @clock.now]
+      @unsettled[key] = [signature, @clock.now]
       false
+    end
+
+    def file_signature(path)
+      stat = File.lstat(path)
+      [stat.size, stat.mtime]
     rescue Errno::ENOENT
-      false
+      nil
     end
 
     # @lock の中で呼ぶ。
@@ -293,9 +356,11 @@ module CI
       @lock.synchronize do
         @store.finalize(id, { "source" => nil }.merge(result, "request" => @store.request(id),
                                                               "artifacts" => kept.map { |path| "artifacts/#{path}" }))
+        # 確定から公開までを続けて行う。latest.json が、写し終える前の成果物を指さないようにする。
+        publish_locked(id)
+        refresh_latest
       end
       @logger.info("#{id}: #{result["status"]} #{result["outcome"]}".rstrip)
-      publish(id)
     end
 
     # ---- 公開。失敗しても確定した結果は残るので、maintain と次の起動でやり直す。

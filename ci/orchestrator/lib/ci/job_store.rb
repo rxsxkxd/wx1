@@ -12,6 +12,7 @@ module CI
     def initialize(dir)
       @dir = File.join(dir, "jobs")
       @trash = File.join(dir, "trash")
+      @trigger = File.join(dir, "trigger.json")
       FileUtils.mkdir_p(@dir)
     end
 
@@ -28,6 +29,17 @@ module CI
       start_over(id)
       AtomicFile.write_json(path(id, "result.json"), result)
       record_request(id, data)
+    end
+
+    # 最後に受け付けた合図。number は ID の連番、signature は Trigger#signature。
+    def trigger
+      JSON.parse(File.read(@trigger))
+    rescue Errno::ENOENT
+      { "number" => 0, "id" => nil, "signature" => nil }
+    end
+
+    def record_trigger(number, id, signature)
+      AtomicFile.write_json(@trigger, { "number" => number, "id" => id, "signature" => signature })
     end
 
     # 順番待ちの ID を、受け付けた順に返す。

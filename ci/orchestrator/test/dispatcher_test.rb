@@ -328,6 +328,96 @@ class DispatcherTest < Minitest::Test
     FileUtils.chmod(0o700, "#{@bridge}/requests")
   end
 
+  # ---- 合図のファイル
+
+  def test_touching_the_trigger_runs_all_tests
+    signal("", at: 1)
+    assert_nil tick, "更新が 3 秒止まるまで待つ"
+    @clock.sleep(3)
+    assert_equal "run-000001", tick
+    latest = read("latest.json")
+    assert_equal [1, "finished", false, "results/run-000001"], latest.values_at("number", "status", "waiting", "dir")
+    assert_equal read("results/run-000001/result.json"), latest["result"]
+    assert_equal({ "type" => "all" }, latest.dig("result", "request", "scope"))
+    assert_nil settle_and_tick, "更新されなければ、もう一度は動かない"
+
+    signal("", at: 2)
+    assert_equal "run-000002", settle_and_tick
+    assert_equal 2, read("latest.json")["number"]
+  end
+
+  def test_trigger_contents_choose_the_files
+    commands = []
+    @runtime.on_exec(["run-tests", "spec/a_spec.rb"]) { |call| commands << call.command && Reply.new }
+    signal('{"scope": {"type": "files", "paths": ["spec/a_spec.rb"]}}')
+    assert_equal "run-000001", settle_and_tick
+    assert_equal 1, commands.size
+  end
+
+  def test_changes_during_a_run_become_one_more_run
+    during = nil
+    signal("", at: 1)
+    @runtime.on_exec(["run-tests"]) do
+      [2, 3, 4].each do |at|
+        signal("", at:)
+        settle_and_scan
+      end
+      during = read("latest.json")
+      Reply.new
+    end
+    settle_and_tick
+    assert_equal [1, "running", true, nil], during.values_at("number", "status", "waiting", "result")
+    assert_equal [1, "finished", true], read("latest.json").values_at("number", "status", "waiting")
+    assert_equal ["run-000002", nil], [settle_and_tick, settle_and_tick]
+    assert_equal [2, "finished", false], read("latest.json").values_at("number", "status", "waiting")
+  end
+
+  def test_restart_does_not_repeat_but_notices_changes_made_while_stopped
+    signal("", at: 1)
+    settle_and_tick
+    restart
+    @dispatcher.start
+    assert_nil settle_and_tick
+    [2, 3].each { |at| signal("", at:) }
+    restart
+    @dispatcher.start
+    assert_equal ["run-000002", nil], [settle_and_tick, settle_and_tick]
+  end
+
+  def test_bad_trigger_is_reported_in_latest
+    File.write("#{@root}/secret.json", "secret-value")
+    cases = { "{" => /not valid JSON/, "[]" => /must be an object/, '{"command": "rm"}' => /unknown fields/,
+              '{"profile": "x"}' => /profile must be/, '{"scope": {"type": "files", "paths": ["../a"]}}' => /not allowed/ }
+    cases.each_with_index do |(content, message), index|
+      signal(content)
+      assert_nil settle_and_tick
+      latest = read("latest.json")
+      assert_equal [index + 1, "finished", "rejected"], [latest["number"], latest["status"], latest["result"]["status"]]
+      assert_match message, latest["result"]["diagnostics"].first["message"]
+    end
+    File.unlink("#{@bridge}/run.json")
+    File.symlink("#{@root}/secret.json", "#{@bridge}/run.json")
+    settle_and_tick
+    assert_match(/regular file/, read("latest.json")["result"]["diagnostics"].first["message"])
+    refute_includes File.read("#{@bridge}/latest.json"), "secret-value"
+  end
+
+  def test_trigger_number_skips_ids_already_used
+    put_request("run-000001")
+    tick
+    signal("")
+    assert_equal "run-000002", settle_and_tick
+  end
+
+  def test_number_continues_after_old_jobs_are_removed
+    signal("", at: 1)
+    settle_and_tick
+    age("run-000001", 8)
+    @dispatcher.maintain
+    signal("", at: 2)
+    assert_equal "run-000002", settle_and_tick
+  end
+
   # ---- 起動から終了まで
 
   def test_stop_interrupts_the_running_job_and_keeps_the_queue
@@ -401,11 +491,27 @@ class DispatcherTest < Minitest::Test
     @store = CI::JobStore.new(@internal)
     @publisher = CI::Publisher.new(@bridge)
     @dispatcher = CI::Dispatcher.new(orchestrator:, store: @store, publisher: @publisher, project_dir: @project,
-                                     profiles: { "with-db" => profile, "all-only" => all_only }, clock:, logger: Logger.new(@log))
+                                     profiles: { "with-db" => profile, "all-only" => all_only }, default_profile: "with-db", clock:, logger: Logger.new(@log))
   end
 
   def tick
     @dispatcher.scan
+    @dispatcher.run_next
+  end
+
+  def signal(content, at: nil)
+    File.write("#{@bridge}/run.json", content)
+    File.utime(at, at, "#{@bridge}/run.json") if at
+  end
+
+  def settle_and_scan
+    @dispatcher.scan
+    @clock.sleep(3.1) # 小数の誤差で 3 秒に届かないことがないように
+    @dispatcher.scan
+  end
+
+  def settle_and_tick
+    settle_and_scan
     @dispatcher.run_next
   end
 
