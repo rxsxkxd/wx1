@@ -294,10 +294,9 @@ Dispatcher（要求ファイルの監視と順番の管理）は、1 ジョブ�
 
 ## 確かめていないこと
 
-1. 実際の Rails アプリ。Rails 8.0 の小さなサンプルでは、Docker で確かめた（dispatcher-design.md）。
-2. Apple Container での、Orchestrator が途中で落ちた後の `recover` と、ジョブの途中で製品が止まった場合。Docker では確かめた。
-3. 複数のジョブの同時実行と、ネットワークの数の上限。
-4. 大きなソースの受け渡しにかかる時間。今は `.git` なども含めてフォルダ全体を送る。
+1. 実際の Rails アプリ。Rails 8.0 の小さなサンプルでは、Docker と Apple Container で確かめた（dispatcher-design.md）。
+2. 複数のジョブの同時実行と、ネットワークの数の上限。
+3. 大きなソースの受け渡しにかかる時間。今は `.git` なども含めてフォルダ全体を送る。
 
 ## 実装で決めたこと
 

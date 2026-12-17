@@ -3,7 +3,7 @@
 作成: 2026-12-16。Agent が置いた要求ファイルを受け付け、[Orchestrator](./orchestrator-design.md) に 1 件ずつ実行させ、結果をファイルで返す部分の設計。
 
 - 位置付け: [orchestrator-design.md](./orchestrator-design.md) の段階 5。ファイルの形式と役割の分け方は [file-based-agent-execution-bridge.md](../execution-bridge/file-based-agent-execution-bridge.md)（以下「元の設計書」）に従い、決まっていなかった点をここで決める。元の設計書の Runner は、この文書の Dispatcher と Orchestrator を合わせたものにあたる。
-- 状態: **段階 5d まで完了**（2026-12-17）。Docker の実物と、Rails 8.0 のサンプルで確かめた。使い方は「使い方」の節。
+- 状態: **段階 5d まで完了**（2026-12-17）。Docker と Apple Container の実物と、Rails 8.0 のサンプルで確かめた。使い方は「使い方」の節。
 
 ## 用語
 
@@ -304,7 +304,27 @@ default_profile: rails-test       # 合図のファイルで省いたときに�
 | Docker の停止中に要求を置く | 待ち続け、Docker が動き出してから `passed` |
 | 実行中に Docker が止まる | `error`（`runtime_unavailable`）。残ったコンテナは次のジョブの前に消えた |
 
-**まだ確かめていないこと**: Apple Container での Dispatcher、導入環境の Claude Code からの利用、実際の Rails アプリ。
+### Apple Container
+
+2026-12-17 に、Apple Container 1.8.0 でも同じことを確かめた。Dispatcher もプロファイルも、`config.yml` の `runtime: apple` のほかは変えていない。
+
+| 確かめたこと | 結果 |
+| --- | --- |
+| 合図（`run.json`）ですべてのテスト、ファイルを指定したテスト | `passed`。どちらも 4.5 秒（Docker は 3.4 秒） |
+| 失敗するテスト、存在しないファイル | `failed` と行番号、`load_error`。Docker と同じ |
+| 実行中に `kill -9` し、起動し直す | Docker と同じ。残ったコンテナとネットワークも消えた |
+| 実行中に `SIGTERM` | 約 1 秒で終了。何も残らない |
+| 停止中に要求を置く | 待ち続け、動き出してから `passed` |
+| 実行中に製品が止まる | `error`。残ったコンテナは次のジョブの前に消えた。診断の先頭は `report_missing` で、`runtime_unavailable` は 2 番目に出る（Docker では先頭が `runtime_unavailable`） |
+
+テスト用イメージは、Docker で作ったものをダウンロードせずに渡せる。
+
+```sh
+docker save --platform linux/arm64 rails-sample-test:local -o rails.tar
+container image load -i rails.tar
+```
+
+**まだ確かめていないこと**: 導入環境の Claude Code からの利用、実際の Rails アプリ。
 
 ## 初期は作らないもの
 
