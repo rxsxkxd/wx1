@@ -304,7 +304,7 @@ default_profile: rails-test       # 合図のファイルで省いたときに�
 | Docker の停止中に要求を置く | 待ち続け、Docker が動き出してから `passed` |
 | 実行中に Docker が止まる | `error`（`runtime_unavailable`）。残ったコンテナは次のジョブの前に消えた |
 
-**まだ確かめていないこと**: Apple Container での Dispatcher、実際の Agent（Claude Code）からの利用と書き込みの制限、実際の Rails アプリ。
+**まだ確かめていないこと**: Apple Container での Dispatcher、導入環境の Claude Code からの利用、実際の Rails アプリ。
 
 ## 初期は作らないもの
 
@@ -323,12 +323,12 @@ default_profile: rails-test       # 合図のファイルで省いたときに�
 | 書き込みの経路 | 制限するもの | 設定すること |
 | --- | --- | --- |
 | Bash などのシェルのコマンド | サンドボックス。既定は無効。有効にすると、書けるのは起動したフォルダと専用の一時フォルダだけ | `sandbox.enabled` を `true`。サンドボックスの外での再実行を禁じるため、`sandbox.allowUnsandboxedCommands` を `false` |
-| Edit・Write などの組み込みの道具 | 権限のルール。サンドボックスは効かない | `permissions.deny` に、内部フォルダの `Edit(...)` |
+| Edit・Write などの組み込みの道具 | 権限のルール。サンドボックスは効かない | `permissions.blockWritesOutsideWorkingDirectories` を `true` |
 
 - フックとローカルの MCP サーバーは、サンドボックスの外で動く。
 - 公式ドキュメントは、このサンドボックスを「セキュリティの境界ではない」としている。**誤って書き換えるのを防ぐもの**と考え、悪意のあるコードを Agent に扱わせるなら、Agent 自体をコンテナか仮想マシンで動かす。
 - 対象プロジェクトのフォルダで Claude Code を起動すれば、共有フォルダは書ける範囲に入る。
-- 設定が実際に効くかは、まだ確かめていない。
+- 設定が効くことは、2026-12-17 に確かめた。
 - `run.json` と `latest.json` の決まり、Claude への手順書、設定の案は [claude-code-integration-design.md](./claude-code-integration-design.md)。
 
 ### 対象プロジェクト: Ruby 3.3 / Rails 8.0
